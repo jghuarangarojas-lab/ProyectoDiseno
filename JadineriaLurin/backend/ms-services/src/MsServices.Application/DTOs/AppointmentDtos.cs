@@ -1,49 +1,45 @@
 using System.ComponentModel.DataAnnotations;
+using MsServices.Domain.Enums;
 
 namespace MsServices.Application.DTOs;
 
-public sealed class ScheduleAppointmentRequest
+public sealed class CreateCitaDto
 {
-    [Required]
-    public Guid GardenerId { get; set; }
+    public Guid ClienteId { get; set; }
+    public Guid? ProyectoId { get; set; }
+    public Guid JardineroId { get; set; }
 
-    [Required]
-    public DateTime ScheduledDate { get; set; }
+    public TipoServicioMantenimiento TipoServicio { get; set; }
 
-    [MaxLength(500)]
-    public string? Notes { get; set; }
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
+
+    [Required, MaxLength(300)]
+    public string Direccion { get; set; } = null!;
+
+    public EstadoPagoCita EstadoPago { get; set; } = EstadoPagoCita.Pendiente;
 }
 
-public sealed class RescheduleAppointmentRequest
+public sealed class UpdateCitaStatusDto
 {
-    [Required]
-    public DateTime NewScheduledDate { get; set; }
+    public EstadoCita EstadoCita { get; set; }
+    public EstadoPagoCita? EstadoPago { get; set; }
 
-    [MaxLength(500)]
-    public string? Notes { get; set; }
+    [MaxLength(2000)]
+    public string? NotasCampo { get; set; }
 }
 
-public sealed class CancelAppointmentRequest
+public sealed class CitaCalendarioDto
 {
-    [MaxLength(500)]
-    public string? Reason { get; set; }
-}
-
-public sealed class AppointmentDto
-{
-    public Guid AppointmentId { get; init; }
-    public Guid ProjectId { get; init; }
-    public Guid GardenerId { get; init; }
-    public DateTime ScheduledDate { get; init; }
-    public string Status { get; init; } = null!;
-    public string? Notes { get; init; }
-    public Guid? RescheduledFromId { get; init; }
-    public DateTime? RescheduledAt { get; init; }
-    public DateTime CreatedAt { get; init; }
-}
-
-public sealed class RescheduleAppointmentResultDto
-{
-    public AppointmentDto Original { get; init; } = null!;
-    public AppointmentDto Replacement { get; init; } = null!;
+    public Guid Id { get; init; }
+    public Guid ClienteId { get; init; }
+    public Guid? ProyectoId { get; init; }
+    public Guid JardineroId { get; init; }
+    public TipoServicioMantenimiento TipoServicio { get; init; }
+    public DateTime FechaInicio { get; init; }
+    public DateTime FechaFin { get; init; }
+    public string Direccion { get; init; } = null!;
+    public EstadoPagoCita EstadoPago { get; init; }
+    public EstadoCita EstadoCita { get; init; }
+    public string? NotasCampo { get; init; }
 }

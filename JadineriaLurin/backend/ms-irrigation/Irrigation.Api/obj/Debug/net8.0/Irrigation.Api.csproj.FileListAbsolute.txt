@@ -123,3 +123,12 @@ C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irri
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\obj\Debug\net8.0\Irrigation.Api.pdb
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\obj\Debug\net8.0\Irrigation.Api.genruntimeconfig.cache
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\obj\Debug\net8.0\ref\Irrigation.Api.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\appsettings.Docker.json
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Abstractions.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.JsonWebTokens.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Logging.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Protocols.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Tokens.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\System.IdentityModel.Tokens.Jwt.dll

@@ -29,6 +29,18 @@ public sealed class DeliveryOrdersController : ControllerBase
         return CreatedAtAction(nameof(GetOrder), new { orderId = order.Id }, order);
     }
 
+    [HttpPost("from-sale")]
+    [ProducesResponseType<DeliveryOrderDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateOrderFromSale(
+        [FromBody] CreateDeliveryOrderFromSaleRequest request,
+        CancellationToken cancellationToken)
+    {
+        var order = await _deliveryService.CreateOrderFromSaleAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(GetOrder), new { orderId = order.Id }, order);
+    }
+
     [HttpGet]
     [ProducesResponseType<DeliveryOrderPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOrders([FromQuery] DeliveryOrderQuery query, CancellationToken cancellationToken)

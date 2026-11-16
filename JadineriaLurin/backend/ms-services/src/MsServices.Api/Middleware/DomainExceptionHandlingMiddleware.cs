@@ -31,8 +31,8 @@ public sealed class DomainExceptionHandlingMiddleware
     {
         var (statusCode, title) = exception switch
         {
-            ProjectNotFoundException => (StatusCodes.Status404NotFound, "Proyecto no encontrado"),
-            AppointmentNotFoundException => (StatusCodes.Status404NotFound, "Cita no encontrada"),
+            NotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado"),
+            ConflictException => (StatusCodes.Status409Conflict, "Conflicto de negocio"),
             DomainException => (StatusCodes.Status400BadRequest, "Error de negocio"),
             ArgumentException => (StatusCodes.Status400BadRequest, "Solicitud inválida"),
             _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")

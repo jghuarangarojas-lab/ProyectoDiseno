@@ -32,87 +32,6 @@
           }
         }
       },
-      "itext/9.8.0": {
-        "dependencies": {
-          "Microsoft.DotNet.PlatformAbstractions": "1.1.0",
-          "Microsoft.Extensions.DependencyModel": "10.0.2",
-          "itext.commons": "9.8.0"
-        },
-        "runtime": {
-          "lib/netstandard2.0/itext.barcodes.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.bouncy-castle-connector.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.forms.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.io.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.kernel.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.layout.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.pdfa.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.pdfua.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.sign.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.styledxmlparser.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          },
-          "lib/netstandard2.0/itext.svg.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          }
-        }
-      },
-      "itext.commons/9.8.0": {
-        "dependencies": {
-          "Microsoft.Extensions.Logging": "8.0.1",
-          "System.Text.Json": "10.0.2"
-        },
-        "runtime": {
-          "lib/netstandard2.0/itext.commons.dll": {
-            "assemblyVersion": "9.8.0.0",
-            "fileVersion": "9.8.0.0"
-          }
-        }
-      },
-      "itext.pdfhtml/6.3.4": {
-        "dependencies": {
-          "itext": "9.8.0"
-        },
-        "runtime": {
-          "lib/netstandard2.0/itext.html2pdf.dll": {
-            "assemblyVersion": "6.3.4.0",
-            "fileVersion": "6.3.4.0"
-          }
-        }
-      },
-      "itext7.pdfhtml/6.3.4": {
-        "dependencies": {
-          "itext.pdfhtml": "6.3.4"
-        }
-      },
       "Microsoft.CodeCoverage/17.11.1": {
         "runtime": {
           "lib/netcoreapp3.1/Microsoft.VisualStudio.CodeCoverage.Shim.dll": {
@@ -129,14 +48,6 @@
           "lib/net8.0/Microsoft.Data.Sqlite.dll": {
             "assemblyVersion": "8.0.11.0",
             "fileVersion": "8.0.1124.52104"
-          }
-        }
-      },
-      "Microsoft.DotNet.PlatformAbstractions/1.1.0": {
-        "runtime": {
-          "lib/netstandard1.3/Microsoft.DotNet.PlatformAbstractions.dll": {
-            "assemblyVersion": "1.1.0.0",
-            "fileVersion": "1.1.0.0"
           }
         }
       },
@@ -182,7 +93,7 @@
         "dependencies": {
           "Microsoft.Data.Sqlite.Core": "8.0.11",
           "Microsoft.EntityFrameworkCore.Relational": "8.0.11",
-          "Microsoft.Extensions.DependencyModel": "10.0.2"
+          "Microsoft.Extensions.DependencyModel": "8.0.2"
         },
         "runtime": {
           "lib/net8.0/Microsoft.EntityFrameworkCore.Sqlite.dll": {
@@ -223,15 +134,11 @@
           }
         }
       },
-      "Microsoft.Extensions.DependencyModel/10.0.2": {
-        "dependencies": {
-          "System.Text.Encodings.Web": "10.0.2",
-          "System.Text.Json": "10.0.2"
-        },
+      "Microsoft.Extensions.DependencyModel/8.0.2": {
         "runtime": {
           "lib/net8.0/Microsoft.Extensions.DependencyModel.dll": {
-            "assemblyVersion": "10.0.0.2",
-            "fileVersion": "10.0.225.61305"
+            "assemblyVersion": "8.0.0.2",
+            "fileVersion": "8.0.1024.46610"
           }
         }
       },
@@ -603,6 +510,96 @@
           }
         }
       },
+      "QuestPDF/2026.9.2": {
+        "runtime": {
+          "lib/net8.0/QuestPDF.dll": {
+            "assemblyVersion": "2026.9.2.0",
+            "fileVersion": "2026.9.2.0"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/linux-arm64/native/libquestpdf_qpdf.so": {
+            "rid": "linux-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/linux-arm64/native/libquestpdf_skia.so": {
+            "rid": "linux-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/linux-musl-x64/native/libquestpdf_qpdf.so": {
+            "rid": "linux-musl-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/linux-musl-x64/native/libquestpdf_skia.so": {
+            "rid": "linux-musl-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/linux-x64/native/libquestpdf_qpdf.so": {
+            "rid": "linux-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/linux-x64/native/libquestpdf_skia.so": {
+            "rid": "linux-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/osx-arm64/native/libquestpdf_qpdf.dylib": {
+            "rid": "osx-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/osx-arm64/native/libquestpdf_skia.dylib": {
+            "rid": "osx-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/osx-x64/native/libquestpdf_qpdf.dylib": {
+            "rid": "osx-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/osx-x64/native/libquestpdf_skia.dylib": {
+            "rid": "osx-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-arm64/native/questpdf_qpdf.dll": {
+            "rid": "win-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-arm64/native/questpdf_skia.dll": {
+            "rid": "win-arm64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-x64/native/questpdf_qpdf.dll": {
+            "rid": "win-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-x64/native/questpdf_skia.dll": {
+            "rid": "win-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-x86/native/questpdf_qpdf.dll": {
+            "rid": "win-x86",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          },
+          "runtimes/win-x86/native/questpdf_skia.dll": {
+            "rid": "win-x86",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0"
+          }
+        }
+      },
       "SQLitePCLRaw.bundle_e_sqlite3/2.1.6": {
         "dependencies": {
           "SQLitePCLRaw.lib.e_sqlite3": "2.1.6",
@@ -738,42 +735,6 @@
           }
         }
       },
-      "System.IO.Pipelines/10.0.2": {
-        "runtime": {
-          "lib/net8.0/System.IO.Pipelines.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.225.61305"
-          }
-        }
-      },
-      "System.Text.Encodings.Web/10.0.2": {
-        "runtime": {
-          "lib/net8.0/System.Text.Encodings.Web.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.225.61305"
-          }
-        },
-        "runtimeTargets": {
-          "runtimes/browser/lib/net8.0/System.Text.Encodings.Web.dll": {
-            "rid": "browser",
-            "assetType": "runtime",
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.225.61305"
-          }
-        }
-      },
-      "System.Text.Json/10.0.2": {
-        "dependencies": {
-          "System.IO.Pipelines": "10.0.2",
-          "System.Text.Encodings.Web": "10.0.2"
-        },
-        "runtime": {
-          "lib/net8.0/System.Text.Json.dll": {
-            "assemblyVersion": "10.0.0.0",
-            "fileVersion": "10.0.225.61305"
-          }
-        }
-      },
       "xunit/2.9.2": {
         "dependencies": {
           "xunit.assert": "2.9.2",
@@ -867,7 +828,7 @@
           "MsServices.Application": "1.0.0",
           "MsServices.Domain": "1.0.0",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "8.0.11",
-          "itext7.pdfhtml": "6.3.4"
+          "QuestPDF": "2026.9.2"
         },
         "runtime": {
           "MsServices.Infrastructure.dll": {
@@ -891,34 +852,6 @@
       "path": "efcore.namingconventions/8.0.3",
       "hashPath": "efcore.namingconventions.8.0.3.nupkg.sha512"
     },
-    "itext/9.8.0": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-p98MrglyOP5SQdY2rkK65R9IjRtaVE37UT/FptQTmsO8HPKAYZgWbGrMcGlxKL/b9rdHA6htSsAdf80N9KPLdA==",
-      "path": "itext/9.8.0",
-      "hashPath": "itext.9.8.0.nupkg.sha512"
-    },
-    "itext.commons/9.8.0": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-0rzuGfScGe9pZScX5d4GpNijZV/KgjDWNF4pFsYqj3NNi7MVF5Q2ftNpIuQicDJybapIbnN6/piVqnWJ4DC2HQ==",
-      "path": "itext.commons/9.8.0",
-      "hashPath": "itext.commons.9.8.0.nupkg.sha512"
-    },
-    "itext.pdfhtml/6.3.4": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-jXBo0xgJjaNshSPno06AW5MPxQbfimxe0c8+dhBZRE9cdpOQ5l9adU/q1R9300C62TAVayq5KdYYiQXS9jUDoA==",
-      "path": "itext.pdfhtml/6.3.4",
-      "hashPath": "itext.pdfhtml.6.3.4.nupkg.sha512"
-    },
-    "itext7.pdfhtml/6.3.4": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-5y9IcDUeUfXjL4loVuCNur86JlgotN/10JVApjcYktKPGX7LnzR2PJj4W8Wph+yqQeNVR76/50mfHxjvpSRliA==",
-      "path": "itext7.pdfhtml/6.3.4",
-      "hashPath": "itext7.pdfhtml.6.3.4.nupkg.sha512"
-    },
     "Microsoft.CodeCoverage/17.11.1": {
       "type": "package",
       "serviceable": true,
@@ -932,13 +865,6 @@
       "sha512": "sha512-PrDkI9SeU/MEP/IHriczeYmRVbzEcfp66UlZRjL5ikHIJGIYOrby55GoehLCJzJiTwJ+rGkjSRctZnWgfC95fg==",
       "path": "microsoft.data.sqlite.core/8.0.11",
       "hashPath": "microsoft.data.sqlite.core.8.0.11.nupkg.sha512"
-    },
-    "Microsoft.DotNet.PlatformAbstractions/1.1.0": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-Bl6KYfbFSIW3QIRHAp931iR5h01qHjKghdpAtncwbzNUs0+IUZ+XfwkIU0sQsR33ufGvi3u4dZMIYYFysjpHAA==",
-      "path": "microsoft.dotnet.platformabstractions/1.1.0",
-      "hashPath": "microsoft.dotnet.platformabstractions.1.1.0.nupkg.sha512"
     },
     "Microsoft.EntityFrameworkCore/8.0.11": {
       "type": "package",
@@ -996,12 +922,12 @@
       "path": "microsoft.extensions.dependencyinjection.abstractions/8.0.2",
       "hashPath": "microsoft.extensions.dependencyinjection.abstractions.8.0.2.nupkg.sha512"
     },
-    "Microsoft.Extensions.DependencyModel/10.0.2": {
+    "Microsoft.Extensions.DependencyModel/8.0.2": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-DHXzj/FKmUDmhzw7AHbMXbNNcgO8Cb9PDbYOUDICjFAdIALy2WbC6pm+dFKiAUNtcYMucZu2iMVw1ef/sdcZFw==",
-      "path": "microsoft.extensions.dependencymodel/10.0.2",
-      "hashPath": "microsoft.extensions.dependencymodel.10.0.2.nupkg.sha512"
+      "sha512": "sha512-mUBDZZRgZrSyFOsJ2qJJ9fXfqd/kXJwf3AiDoqLD9m6TjY5OO/vLNOb9fb4juC0487eq4hcGN/M2Rh/CKS7QYw==",
+      "path": "microsoft.extensions.dependencymodel/8.0.2",
+      "hashPath": "microsoft.extensions.dependencymodel.8.0.2.nupkg.sha512"
     },
     "Microsoft.Extensions.Diagnostics/8.0.1": {
       "type": "package",
@@ -1094,6 +1020,13 @@
       "path": "npgsql.entityframeworkcore.postgresql/8.0.11",
       "hashPath": "npgsql.entityframeworkcore.postgresql.8.0.11.nupkg.sha512"
     },
+    "QuestPDF/2026.9.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-Nc7nvV/CmL/lonuw1mTQbiETfU7EZoM2kZ9YRgdbC5VivVjxsMHPJ18g4t5FMx/jUGh6XpJXFfW1rFWvAYOeTg==",
+      "path": "questpdf/2026.9.2",
+      "hashPath": "questpdf.2026.9.2.nupkg.sha512"
+    },
     "SQLitePCLRaw.bundle_e_sqlite3/2.1.6": {
       "type": "package",
       "serviceable": true,
@@ -1121,27 +1054,6 @@
       "sha512": "sha512-PQ2Oq3yepLY4P7ll145P3xtx2bX8xF4PzaKPRpw9jZlKvfe4LE/saAV82inND9usn1XRpmxXk7Lal3MTI+6CNg==",
       "path": "sqlitepclraw.provider.e_sqlite3/2.1.6",
       "hashPath": "sqlitepclraw.provider.e_sqlite3.2.1.6.nupkg.sha512"
-    },
-    "System.IO.Pipelines/10.0.2": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-EqMsn9r18ABvTDxrDce4OWDhBE3y+rR23ilG7Y3BudDKrDKrLG/hkD/JmeFZbctAPxSkCjyJ/Ddwbn/g7ufRJA==",
-      "path": "system.io.pipelines/10.0.2",
-      "hashPath": "system.io.pipelines.10.0.2.nupkg.sha512"
-    },
-    "System.Text.Encodings.Web/10.0.2": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-Ro4cLT4qpRy64crfLAy3ekihtXckeXrD5eI6qb6NDSEVyHcHsmH7KgN4dbnIuiBmXIoaCslx4SynLYxag1SLSQ==",
-      "path": "system.text.encodings.web/10.0.2",
-      "hashPath": "system.text.encodings.web.10.0.2.nupkg.sha512"
-    },
-    "System.Text.Json/10.0.2": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-zy8ey7I16G9neZ6uzxrnYwS7pidElzN8XarsBjGu7lE2m7afTKMEe18KbY3ZSmh/z/bR40oxjd6hlUcmOEaMHw==",
-      "path": "system.text.json/10.0.2",
-      "hashPath": "system.text.json.10.0.2.nupkg.sha512"
     },
     "xunit/2.9.2": {
       "type": "package",

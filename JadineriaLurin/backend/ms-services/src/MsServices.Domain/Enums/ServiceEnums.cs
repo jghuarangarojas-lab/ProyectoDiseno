@@ -1,83 +1,63 @@
 namespace MsServices.Domain.Enums;
 
-public static class ServiceEnums
+/// <summary>Categorías comerciales del catálogo de servicios.</summary>
+public enum CategoriaServicio
 {
-    public static string ToCode(this ProjectStage stage) => stage switch
-    {
-        ProjectStage.REQUESTED => "REQUESTED",
-        ProjectStage.TECH_VISIT => "TECH_VISIT",
-        ProjectStage.PROPOSAL => "PROPOSAL",
-        ProjectStage.APPROVED => "APPROVED",
-        ProjectStage.CONTRACTED => "CONTRACTED",
-        ProjectStage.IN_PROGRESS => "IN_PROGRESS",
-        ProjectStage.COMPLETED => "COMPLETED",
-        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null)
-    };
+    Paisajismo,
+    Mantenimiento,
+    ControlPlagas
+}
 
-    public static ProjectStage ToStage(this string code) => code.Trim().ToUpperInvariant() switch
-    {
-        "REQUESTED" => ProjectStage.REQUESTED,
-        "TECH_VISIT" => ProjectStage.TECH_VISIT,
-        "PROPOSAL" => ProjectStage.PROPOSAL,
-        "APPROVED" => ProjectStage.APPROVED,
-        "CONTRACTED" => ProjectStage.CONTRACTED,
-        "IN_PROGRESS" => ProjectStage.IN_PROGRESS,
-        "COMPLETED" => ProjectStage.COMPLETED,
-        _ => throw new ArgumentException(
-            $"Etapa de proyecto inválida: '{code}'. Valores permitidos: REQUESTED, TECH_VISIT, PROPOSAL, APPROVED, CONTRACTED, IN_PROGRESS, COMPLETED.")
-    };
+/// <summary>Etapas del ciclo de vida de un proyecto de paisajismo.</summary>
+public enum EstadoProyectoEnum
+{
+    Solicitud,
+    VisitaTecnica,
+    PresupuestoEnviado,
+    DisenoAprobado,
+    Contratado,
+    EnEjecucion,
+    Finalizado,
+    Cancelado
+}
 
-    public static string ToCode(this AppointmentStatus status) => status switch
-    {
-        AppointmentStatus.SCHEDULED => "SCHEDULED",
-        AppointmentStatus.RESCHEDULED => "RESCHEDULED",
-        AppointmentStatus.CANCELLED => "CANCELLED",
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null)
-    };
+/// <summary>Tipos de archivo técnico entregables al cliente y al personal de campo.</summary>
+public enum TipoArchivo
+{
+    Plano2D,
+    Render3D,
+    FichaTecnica
+}
 
-    public static AppointmentStatus ToAppointmentStatus(this string code) => code.Trim().ToUpperInvariant() switch
-    {
-        "SCHEDULED" => AppointmentStatus.SCHEDULED,
-        "RESCHEDULED" => AppointmentStatus.RESCHEDULED,
-        "CANCELLED" => AppointmentStatus.CANCELLED,
-        _ => throw new ArgumentException(
-            $"Estado de cita inválido: '{code}'. Valores permitidos: SCHEDULED, RESCHEDULED, CANCELLED.")
-    };
+/// <summary>Estado de pago de una cuota del cronograma financiero.</summary>
+public enum EstadoPago
+{
+    Pendiente,
+    Pagado,
+    Vencido
+}
 
-    public static string ToCode(this AttachmentFileType fileType) => fileType switch
-    {
-        AttachmentFileType.RENDER => "RENDER",
-        AttachmentFileType.TWO_D_PLAN => "2D_PLAN",
-        AttachmentFileType.INVOICE => "INVOICE",
-        _ => throw new ArgumentOutOfRangeException(nameof(fileType), fileType, null)
-    };
+/// <summary>Estado de pago simplificado de una cita de mantenimiento.</summary>
+public enum EstadoPagoCita
+{
+    Pendiente,
+    Pagado
+}
 
-    public static AttachmentFileType ToFileType(this string code) => code.Trim().ToUpperInvariant() switch
-    {
-        "RENDER" => AttachmentFileType.RENDER,
-        "2D_PLAN" => AttachmentFileType.TWO_D_PLAN,
-        "2DPLAN" => AttachmentFileType.TWO_D_PLAN,
-        "INVOICE" => AttachmentFileType.INVOICE,
-        _ => throw new ArgumentException(
-            $"Tipo de archivo inválido: '{code}'. Valores permitidos: RENDER, 2D_PLAN, INVOICE.")
-    };
+/// <summary>Servicios de mantenimiento que atiende la cuadrilla de jardineros.</summary>
+public enum TipoServicioMantenimiento
+{
+    Poda,
+    Fertilizacion,
+    Deshierbe,
+    InspeccionTecnica
+}
 
-    public static string ToCode(this InstallmentStatus status) => status switch
-    {
-        InstallmentStatus.PENDING => "PENDING",
-        InstallmentStatus.PAID => "PAID",
-        InstallmentStatus.OVERDUE => "OVERDUE",
-        InstallmentStatus.CANCELLED => "CANCELLED",
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null)
-    };
-
-    public static InstallmentStatus ToInstallmentStatus(this string code) => code.Trim().ToUpperInvariant() switch
-    {
-        "PENDING" => InstallmentStatus.PENDING,
-        "PAID" => InstallmentStatus.PAID,
-        "OVERDUE" => InstallmentStatus.OVERDUE,
-        "CANCELLED" => InstallmentStatus.CANCELLED,
-        _ => throw new ArgumentException(
-            $"Estado de cuota inválido: '{code}'. Valores permitidos: PENDING, PAID, OVERDUE, CANCELLED.")
-    };
+/// <summary>Estado operativo de una cita de mantenimiento.</summary>
+public enum EstadoCita
+{
+    Programada,
+    EnProceso,
+    Completada,
+    Cancelada
 }

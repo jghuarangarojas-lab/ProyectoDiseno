@@ -9,16 +9,16 @@ public class ServicesDbContext : DbContext
     {
     }
 
-    public DbSet<ServiceProject> ServiceProjects => Set<ServiceProject>();
-    public DbSet<Appointment> Appointments => Set<Appointment>();
-    public DbSet<ProjectAttachment> ProjectAttachments => Set<ProjectAttachment>();
-    public DbSet<ContractDocument> ContractDocuments => Set<ContractDocument>();
-    public DbSet<PaymentInstallment> PaymentInstallments => Set<PaymentInstallment>();
+    public DbSet<ServicioCatalogo> ServiciosCatalogo => Set<ServicioCatalogo>();
+    public DbSet<ProyectoPaisajismo> ProyectosPaisajismo => Set<ProyectoPaisajismo>();
+    public DbSet<ArchivoTecnico> ArchivosTecnicos => Set<ArchivoTecnico>();
+    public DbSet<CuotaPago> CuotasPago => Set<CuotaPago>();
+    public DbSet<Contrato> Contratos => Set<Contrato>();
+    public DbSet<CitaMantenimiento> CitasMantenimiento => Set<CitaMantenimiento>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
         modelBuilder.HasDefaultSchema("services");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ServicesDbContext).Assembly);
     }

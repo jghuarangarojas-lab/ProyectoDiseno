@@ -8,12 +8,17 @@ import { InactivityGuard } from './components/auth/InactivityGuard';
 import { Sidebar } from './components/layout/Sidebar';
 import { ViveroLogo } from './components/layout/ViveroLogo';
 import { rolesForPath } from './constants/menu';
-import { PosPage } from './pages/PosPage';
+import { PosTerminalPage } from './modules/commercial/pages/PosTerminalPage';
+import { SalesHistoryPage } from './modules/commercial/pages/SalesHistoryPage';
 import { LogisticsDashboard } from './pages/LogisticsDashboard';
 import { DriverMobileApp } from './pages/DriverMobileApp';
 import IoTMonitoringPage from './pages/IoTMonitoringPage';
 import IrrigationDashboardPage from './pages/IrrigationDashboardPage';
 import InventoryPage from './pages/InventoryPage';
+import { ServicesCatalogPage } from './pages/services/ServicesCatalogPage';
+import { ProjectsListPage } from './pages/services/ProjectsListPage';
+import { ProjectDetailPage } from './pages/services/ProjectDetailPage';
+import { MaintenanceCalendarPage } from './pages/services/MaintenanceCalendarPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
@@ -89,7 +94,15 @@ function App() {
                 path="/pos"
                 element={
                   <ProtectedRoute roles={rolesForPath('/pos')}>
-                    <PosPage />
+                    <PosTerminalPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/commercial/sales"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/commercial/sales')}>
+                    <SalesHistoryPage />
                   </ProtectedRoute>
                 }
               />
@@ -130,6 +143,38 @@ function App() {
                 element={
                   <ProtectedRoute roles={rolesForPath('/logistics/driver')}>
                     <DriverMobileApp />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/services/catalog"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/services/catalog')}>
+                    <ServicesCatalogPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/services/projects"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/services/projects')}>
+                    <ProjectsListPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/services/projects/:id"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/services/projects')}>
+                    <ProjectDetailPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/services/maintenance"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/services/maintenance')}>
+                    <MaintenanceCalendarPage />
                   </ProtectedRoute>
                 }
               />

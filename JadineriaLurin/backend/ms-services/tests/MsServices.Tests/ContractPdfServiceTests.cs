@@ -1,108 +1,52 @@
-using iText.Kernel.Pdf;
-using iText.Kernel.Pdf.Canvas.Parser;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MsServices.Domain.Entities;
 using MsServices.Domain.Enums;
 using MsServices.Infrastructure.Pdf;
-using MsServices.Infrastructure.Storage;
 using Xunit;
 
 namespace MsServices.Tests;
 
 public class ContractPdfServiceTests
 {
-    private static ContractPdfService CreateService(string templatePath = "") => new(
-        Options.Create(new ContractPdfOptions { TemplatePath = templatePath }),
-        Options.Create(new LocalFileStorageOptions()),
-        NullLogger<ContractPdfService>.Instance);
+    private static ContractPdfService CreateService() =>
+        new(Options.Create(new ContractPdfOptions()));
 
-    private static ServiceProject CreateSampleProject()
+    private static ProyectoPaisajismo CreateSampleProject()
     {
-        var now = DateTime.UtcNow;
-        var project = new ServiceProject
+        var proyecto = ProyectoPaisajismo.Crear(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Diseño de jardín frontal",
+            "Jardín con riego tecnificado",
+            "Mz. C Lote 12, Lurín",
+            DateTime.UtcNow);
+
+        proyecto.RegistrarPropuesta(
+            3000m, "Especies nativas y riego por goteo.",
+            nameof(EstadoProyectoEnum.PresupuestoEnviado), DateTime.UtcNow);
+        proyecto.AprobarDiseno(null, DateTime.UtcNow);
+        proyecto.EstablecerCuotas(new[]
         {
-            ProjectId = Guid.NewGuid(),
-            ClientId = Guid.NewGuid(),
-            Title = "Diseño de jardín frontal",
-            SiteAddress = "Mz. C Lote 12, Lurín",
-            Stage = ProjectStage.APPROVED,
-            TotalBudget = 3000m,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+            CuotaPago.Crear(proyecto.Id, 1, "Inicial", 1000m, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30))),
+            CuotaPago.Crear(proyecto.Id, 2, "Segunda", 1000m, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(60))),
+            CuotaPago.Crear(proyecto.Id, 3, "Final", 1000m, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90)))
+        }, DateTime.UtcNow);
 
-        project.AddInstallment(1000m, now.AddDays(30), now);
-        project.AddInstallment(1000m, now.AddDays(60), now);
-        project.AddInstallment(1000m, now.AddDays(90), now);
-
-        return project;
+        return proyecto;
     }
 
-    private static string ExtractText(byte[] pdfBytes)
-    {
-        using var stream = new MemoryStream(pdfBytes);
-        using var document = new PdfDocument(new PdfReader(stream));
-        var text = string.Empty;
-        for (var page = 1; page <= document.GetNumberOfPages(); page++)
-            text += PdfTextExtractor.GetTextFromPage(document.GetPage(page));
-        return text;
-    }
+    private static byte[] CreateTinyPng() => Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
     [Fact]
-    public async Task GenerateAsync_ReturnsPdfWithProjectAndInstallmentData()
+    public async Task GenerateAsync_GeneraUnPdfValidoConLaFirma()
     {
-        var project = CreateSampleProject();
+        var proyecto = CreateSampleProject();
 
-        var pdfBytes = await CreateService()
-            .GenerateAsync(project, project.Installments);
+        var pdf = await CreateService().GenerateAsync(
+            proyecto, CreateTinyPng(), "cliente@correo.com");
 
-        Assert.True(pdfBytes.Length > 1000, $"PDF demasiado pequeño: {pdfBytes.Length} bytes");
-        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 4));
-
-        var text = ExtractText(pdfBytes);
-        Assert.Contains(project.Title, text);
-        Assert.Contains(project.ClientId.ToString(), text);
-        Assert.Contains("S/ 1,000.00", text);
-        Assert.Contains("cuotas", text);
-        Assert.Contains("APPROVED", text);
-    }
-
-    [Fact]
-    public async Task GenerateAsync_UsesExternalTemplateWhenConfigured()
-    {
-        var project = CreateSampleProject();
-        var templatePath = Path.Combine(Path.GetTempPath(), $"plantilla-contrato-{Guid.NewGuid():N}.html");
-
-        try
-        {
-            File.WriteAllText(templatePath,
-                "<html><body><h1>PLANTILLA EXTERNA PERSONALIZADA</h1><p>{{Title}} - {{TotalBudget}}</p></body></html>");
-
-            var pdfBytes = await CreateService(templatePath)
-                .GenerateAsync(project, project.Installments);
-
-            var text = ExtractText(pdfBytes);
-            Assert.Contains("PLANTILLA EXTERNA PERSONALIZADA", text);
-            Assert.Contains(project.Title, text);
-        }
-        finally
-        {
-            if (File.Exists(templatePath))
-                File.Delete(templatePath);
-        }
-    }
-
-    [Fact]
-    public async Task GenerateAsync_WithoutInstallments_KeepsTemplateValid()
-    {
-        var project = CreateSampleProject();
-        project.Installments.Clear();
-
-        var pdfBytes = await CreateService()
-            .GenerateAsync(project, project.Installments);
-
-        var text = ExtractText(pdfBytes);
-        Assert.Contains("Sin cuotas registradas", text);
+        Assert.True(pdf.Length > 1000, $"PDF demasiado pequeño: {pdf.Length} bytes");
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf, 0, 4));
     }
 }

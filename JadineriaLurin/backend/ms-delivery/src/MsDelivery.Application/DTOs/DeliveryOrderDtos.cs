@@ -30,6 +30,39 @@ public sealed class CreateDeliveryOrderRequest
     public string RequiredCapacity { get; set; } = null!;
 }
 
+/// <summary>
+/// Alta de orden de entrega generada automáticamente por una venta POS de
+/// ms-commercial (venta con envío a domicilio).
+/// </summary>
+public sealed class CreateDeliveryOrderFromSaleRequest
+{
+    [Required]
+    public Guid SaleId { get; set; }
+
+    [Required]
+    [MaxLength(300)]
+    public string Address { get; set; } = null!;
+
+    [MaxLength(120)]
+    public string? District { get; set; }
+
+    [Required]
+    [MaxLength(30)]
+    public string Phone { get; set; } = null!;
+
+    [MaxLength(200)]
+    public string? Reference { get; set; }
+
+    [MaxLength(500)]
+    public string? Notes { get; set; }
+
+    [Range(typeof(decimal), "0", "79228162514264337593543950335")]
+    public decimal WeightKg { get; set; }
+
+    [Range(typeof(decimal), "0", "79228162514264337593543950335")]
+    public decimal VolumeM3 { get; set; }
+}
+
 public sealed class DeliveryOrderQuery
 {
     public string? Status { get; set; }

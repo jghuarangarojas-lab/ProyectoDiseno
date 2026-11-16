@@ -1,153 +1,145 @@
 using System.ComponentModel.DataAnnotations;
+using MsServices.Domain.Enums;
 
 namespace MsServices.Application.DTOs;
 
-public sealed class CreateProjectRequest
+public sealed class CreateProyectoDto
+{
+    public Guid ClienteId { get; set; }
+    public Guid ServicioCatalogoId { get; set; }
+
+    [Required, MaxLength(200)]
+    public string NombreProyecto { get; set; } = null!;
+
+    [Required, MaxLength(2000)]
+    public string DescripcionRequerimiento { get; set; } = null!;
+
+    [Required, MaxLength(300)]
+    public string DireccionObra { get; set; } = null!;
+}
+
+public sealed class UpdateProposalDto
+{
+    [Range(0.01, 999999999)]
+    public decimal PresupuestoTotal { get; set; }
+
+    [Required, MaxLength(4000)]
+    public string DescripcionTecnica { get; set; } = null!;
+
+    [MaxLength(40)]
+    public string? AvanzarEstado { get; set; } = nameof(EstadoProyectoEnum.PresupuestoEnviado);
+}
+
+public sealed class ApproveDesignDto
+{
+    [MaxLength(2000)]
+    public string? ComentariosCliente { get; set; }
+}
+
+public sealed class ProyectoSummaryDto
+{
+    public Guid Id { get; init; }
+    public string CodigoProyecto { get; init; } = null!;
+    public Guid ClienteId { get; init; }
+    public Guid ServicioCatalogoId { get; init; }
+    public string NombreProyecto { get; init; } = null!;
+    public string DireccionObra { get; init; } = null!;
+    public EstadoProyectoEnum Estado { get; init; }
+    public decimal PresupuestoTotal { get; init; }
+    public DateTime FechaCreacion { get; init; }
+    public int TotalArchivos { get; init; }
+    public int TotalCuotas { get; init; }
+    public decimal MontoPagado { get; init; }
+    public bool TieneContrato { get; init; }
+}
+
+public sealed class ProyectoDetailDto
+{
+    public Guid Id { get; init; }
+    public string CodigoProyecto { get; init; } = null!;
+    public Guid ClienteId { get; init; }
+    public Guid ServicioCatalogoId { get; init; }
+    public string? ServicioNombre { get; init; }
+    public string NombreProyecto { get; init; } = null!;
+    public string DescripcionRequerimiento { get; init; } = null!;
+    public string? DescripcionTecnica { get; init; }
+    public string DireccionObra { get; init; } = null!;
+    public decimal PresupuestoTotal { get; init; }
+    public EstadoProyectoEnum Estado { get; init; }
+    public DateTime FechaCreacion { get; init; }
+    public DateTime FechaActualizacion { get; init; }
+    public string? ComentariosCliente { get; init; }
+    public IReadOnlyList<ArchivoTecnicoDto> ArchivosTecnicos { get; init; } = Array.Empty<ArchivoTecnicoDto>();
+    public IReadOnlyList<CuotaPagoDto> Cuotas { get; init; } = Array.Empty<CuotaPagoDto>();
+    public ContratoDto? Contrato { get; init; }
+}
+
+public sealed class ArchivoTecnicoDto
+{
+    public Guid Id { get; init; }
+    public Guid ProyectoId { get; init; }
+    public string NombreArchivo { get; init; } = null!;
+    public TipoArchivo TipoArchivo { get; init; }
+    public string UrlArchivo { get; init; } = null!;
+    public string Version { get; init; } = null!;
+    public DateTime FechaSubida { get; init; }
+}
+
+public sealed class CuotaInputDto
+{
+    [Range(1, 999)]
+    public int NumeroCuota { get; set; }
+
+    [Required, MaxLength(200)]
+    public string Concepto { get; set; } = null!;
+
+    [Range(0.01, 999999999)]
+    public decimal Monto { get; set; }
+
+    public DateOnly FechaVencimiento { get; set; }
+}
+
+public sealed class SetCustomInstallmentsDto
+{
+    [Required, MinLength(1)]
+    public List<CuotaInputDto> Cuotas { get; set; } = new();
+}
+
+public sealed class CuotaPagoDto
+{
+    public Guid Id { get; init; }
+    public Guid ProyectoId { get; init; }
+    public int NumeroCuota { get; init; }
+    public string Concepto { get; init; } = null!;
+    public decimal Monto { get; init; }
+    public DateOnly FechaVencimiento { get; init; }
+    public EstadoPago EstadoPago { get; init; }
+    public DateTime? FechaPago { get; init; }
+}
+
+public sealed class SignContractDto
 {
     [Required]
-    public Guid ClientId { get; set; }
+    public string FirmaClienteBase64 { get; set; } = null!;
 
-    [Required]
-    [MaxLength(200)]
-    public string Title { get; set; } = null!;
-
-    [Range(0, double.MaxValue)]
-    public decimal TotalBudget { get; set; }
-
-    [MaxLength(300)]
-    public string? SiteAddress { get; set; }
+    [MaxLength(100)]
+    public string? CoordenadasGps { get; set; }
 }
 
-public sealed class UpdateProjectRequest
+public sealed class ContratoDto
 {
-    [MaxLength(200)]
-    public string? Title { get; set; }
-
-    public Guid? ClientId { get; set; }
-
-    [Range(0, double.MaxValue)]
-    public decimal? TotalBudget { get; set; }
-
-    [MaxLength(300)]
-    public string? SiteAddress { get; set; }
+    public Guid Id { get; init; }
+    public Guid ProyectoId { get; init; }
+    public DateTime FechaFirma { get; init; }
+    public string IpCliente { get; init; } = null!;
+    public string? CoordenadasGps { get; init; }
+    public string HashSha256 { get; init; } = null!;
+    public string PdfUrl { get; init; } = null!;
+    public string? FirmadoPor { get; init; }
 }
 
-public sealed class ChangeStageRequest
+public sealed class ContractPdfFileDto
 {
-    [Required]
-    [MaxLength(30)]
-    public string Stage { get; set; } = null!;
-}
-
-public sealed class ProjectDto
-{
-    public Guid ProjectId { get; init; }
-    public Guid ClientId { get; init; }
-    public string Title { get; init; } = null!;
-    public string? SiteAddress { get; init; }
-    public string Stage { get; init; } = null!;
-    public decimal TotalBudget { get; init; }
-    public DateTime CreatedAt { get; init; }
-    public DateTime UpdatedAt { get; init; }
-    public IReadOnlyList<AttachmentDto> Attachments { get; init; } = Array.Empty<AttachmentDto>();
-    public IReadOnlyList<AppointmentDto> Appointments { get; init; } = Array.Empty<AppointmentDto>();
-    public IReadOnlyList<InstallmentDto> Installments { get; init; } = Array.Empty<InstallmentDto>();
-    public ContractDto? Contract { get; init; }
-}
-
-public sealed class ProjectSummaryDto
-{
-    public Guid ProjectId { get; init; }
-    public Guid ClientId { get; init; }
-    public string Title { get; init; } = null!;
-    public string Stage { get; init; } = null!;
-    public decimal TotalBudget { get; init; }
-    public int AttachmentCount { get; init; }
-    public int AppointmentCount { get; init; }
-    public int InstallmentCount { get; init; }
-    public decimal PendingBillingAmount { get; init; }
-    public DateTime CreatedAt { get; init; }
-    public DateTime UpdatedAt { get; init; }
-}
-
-public sealed class AttachmentDto
-{
-    public Guid AttachmentId { get; init; }
-    public Guid ProjectId { get; init; }
-    public string FileUrl { get; init; } = null!;
-    public string FileType { get; init; } = null!;
-    public string FileName { get; init; } = null!;
-    public string? ContentType { get; init; }
-    public long SizeBytes { get; init; }
-    public DateTime UploadedAt { get; init; }
-}
-
-public sealed class InstallmentDto
-{
-    public Guid InstallmentId { get; init; }
-    public Guid ProjectId { get; init; }
-    public decimal Amount { get; init; }
-    public DateTime DueDate { get; init; }
-    public string Status { get; init; } = null!;
-    public DateTime? PaidAt { get; init; }
-    public DateTime CreatedAt { get; init; }
-}
-
-public sealed class ContractDto
-{
-    public Guid ContractId { get; init; }
-    public Guid ProjectId { get; init; }
-    public string? GeneratedPdfUrl { get; init; }
-    public string? DigitalSignatureUrl { get; init; }
-    public string? SignedBy { get; init; }
-    public DateTime? SignedAt { get; init; }
-    public DateTime GeneratedAt { get; init; }
-}
-
-public sealed class CreateInstallmentRequest
-{
-    [Range(0.01, double.MaxValue)]
-    public decimal Amount { get; set; }
-
-    [Required]
-    public DateTime DueDate { get; set; }
-}
-
-public sealed class GenerateInstallmentsRequest
-{
-    [Required]
-    [Range(1, 60)]
-    public int Count { get; set; }
-
-    [Required]
-    public DateTime StartDate { get; set; }
-
-    [Range(1, 365)]
-    public int IntervalDays { get; set; } = 30;
-
-    public bool DistributeBudgetEvenly { get; set; } = true;
-
-    [Range(0.01, double.MaxValue)]
-    public decimal? Amount { get; set; }
-}
-
-public sealed class SignContractRequest
-{
-    [Required]
-    [MaxLength(8_000_000)]
-    public string SignatureImageBase64 { get; set; } = null!;
-
-    [MaxLength(200)]
-    public string? SignedBy { get; set; }
-}
-
-public sealed class BillingSyncResultDto
-{
-    public bool Accepted { get; init; }
-    public Guid ProjectId { get; init; }
-    public int InstallmentCount { get; init; }
-    public decimal TotalAmount { get; init; }
-    public int? HttpStatus { get; init; }
-    public string? Message { get; init; }
-    public DateTime SentAt { get; init; }
+    public byte[] Content { get; init; } = Array.Empty<byte>();
+    public string FileName { get; init; } = "contrato.pdf";
 }

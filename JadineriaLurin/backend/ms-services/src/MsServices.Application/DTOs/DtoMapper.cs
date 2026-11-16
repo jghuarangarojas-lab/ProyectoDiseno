@@ -5,92 +5,110 @@ namespace MsServices.Application.DTOs;
 
 public static class DtoMapper
 {
-    public static ProjectDto ToDto(this ServiceProject project) => new()
+    public static ServicioCatalogoDto ToDto(this ServicioCatalogo servicio, decimal? precioActualizado = null) => new()
     {
-        ProjectId = project.ProjectId,
-        ClientId = project.ClientId,
-        Title = project.Title,
-        SiteAddress = project.SiteAddress,
-        Stage = project.Stage.ToCode(),
-        TotalBudget = project.TotalBudget,
-        CreatedAt = project.CreatedAt,
-        UpdatedAt = project.UpdatedAt,
-        Attachments = project.Attachments
-            .OrderBy(a => a.UploadedAt)
-            .Select(ToDto)
+        Id = servicio.Id,
+        Nombre = servicio.Nombre,
+        Descripcion = servicio.Descripcion,
+        Categoria = servicio.Categoria,
+        PrecioReferencial = precioActualizado ?? servicio.PrecioReferencial,
+        ImagenUrl = servicio.ImagenUrl,
+        Activo = servicio.Activo
+    };
+
+    public static ProyectoSummaryDto ToSummaryDto(this ProyectoPaisajismo proyecto) => new()
+    {
+        Id = proyecto.Id,
+        CodigoProyecto = proyecto.CodigoProyecto,
+        ClienteId = proyecto.ClienteId,
+        ServicioCatalogoId = proyecto.ServicioCatalogoId,
+        NombreProyecto = proyecto.NombreProyecto,
+        DireccionObra = proyecto.DireccionObra,
+        Estado = proyecto.Estado,
+        PresupuestoTotal = proyecto.PresupuestoTotal,
+        FechaCreacion = proyecto.FechaCreacion,
+        TotalArchivos = proyecto.ArchivosTecnicos.Count,
+        TotalCuotas = proyecto.Cuotas.Count,
+        MontoPagado = proyecto.Cuotas
+            .Where(c => c.EstadoPago == EstadoPago.Pagado)
+            .Sum(c => c.Monto),
+        TieneContrato = proyecto.Contrato is not null
+    };
+
+    public static ProyectoDetailDto ToDetailDto(this ProyectoPaisajismo proyecto) => new()
+    {
+        Id = proyecto.Id,
+        CodigoProyecto = proyecto.CodigoProyecto,
+        ClienteId = proyecto.ClienteId,
+        ServicioCatalogoId = proyecto.ServicioCatalogoId,
+        ServicioNombre = proyecto.ServicioCatalogo?.Nombre,
+        NombreProyecto = proyecto.NombreProyecto,
+        DescripcionRequerimiento = proyecto.DescripcionRequerimiento,
+        DescripcionTecnica = proyecto.DescripcionTecnica,
+        DireccionObra = proyecto.DireccionObra,
+        PresupuestoTotal = proyecto.PresupuestoTotal,
+        Estado = proyecto.Estado,
+        FechaCreacion = proyecto.FechaCreacion,
+        FechaActualizacion = proyecto.FechaActualizacion,
+        ComentariosCliente = proyecto.ComentariosCliente,
+        ArchivosTecnicos = proyecto.ArchivosTecnicos
+            .OrderByDescending(a => a.FechaSubida)
+            .Select(a => a.ToDto())
             .ToList(),
-        Appointments = project.Appointments
-            .OrderBy(a => a.ScheduledDate)
-            .Select(ToDto)
+        Cuotas = proyecto.Cuotas
+            .OrderBy(c => c.NumeroCuota)
+            .Select(c => c.ToDto())
             .ToList(),
-        Installments = project.Installments
-            .OrderBy(i => i.DueDate)
-            .Select(ToDto)
-            .ToList(),
-        Contract = project.Contract?.ToDto()
+        Contrato = proyecto.Contrato?.ToDto()
     };
 
-    public static ProjectSummaryDto ToSummaryDto(this ServiceProject project) => new()
+    public static ArchivoTecnicoDto ToDto(this ArchivoTecnico archivo) => new()
     {
-        ProjectId = project.ProjectId,
-        ClientId = project.ClientId,
-        Title = project.Title,
-        Stage = project.Stage.ToCode(),
-        TotalBudget = project.TotalBudget,
-        AttachmentCount = project.Attachments.Count,
-        AppointmentCount = project.Appointments.Count,
-        InstallmentCount = project.Installments.Count,
-        PendingBillingAmount = project.Installments
-            .Where(i => i.Status is InstallmentStatus.PENDING or InstallmentStatus.OVERDUE)
-            .Sum(i => i.Amount),
-        CreatedAt = project.CreatedAt,
-        UpdatedAt = project.UpdatedAt
+        Id = archivo.Id,
+        ProyectoId = archivo.ProyectoId,
+        NombreArchivo = archivo.NombreArchivo,
+        TipoArchivo = archivo.TipoArchivo,
+        UrlArchivo = archivo.UrlArchivo,
+        Version = archivo.Version,
+        FechaSubida = archivo.FechaSubida
     };
 
-    public static AttachmentDto ToDto(this ProjectAttachment attachment) => new()
+    public static CuotaPagoDto ToDto(this CuotaPago cuota) => new()
     {
-        AttachmentId = attachment.AttachmentId,
-        ProjectId = attachment.ProjectId,
-        FileUrl = attachment.FileUrl,
-        FileType = attachment.FileType.ToCode(),
-        FileName = attachment.FileName,
-        ContentType = attachment.ContentType,
-        SizeBytes = attachment.SizeBytes,
-        UploadedAt = attachment.UploadedAt
+        Id = cuota.Id,
+        ProyectoId = cuota.ProyectoId,
+        NumeroCuota = cuota.NumeroCuota,
+        Concepto = cuota.Concepto,
+        Monto = cuota.Monto,
+        FechaVencimiento = cuota.FechaVencimiento,
+        EstadoPago = cuota.EstadoPago,
+        FechaPago = cuota.FechaPago
     };
 
-    public static InstallmentDto ToDto(this PaymentInstallment installment) => new()
+    public static ContratoDto ToDto(this Contrato contrato) => new()
     {
-        InstallmentId = installment.InstallmentId,
-        ProjectId = installment.ProjectId,
-        Amount = installment.Amount,
-        DueDate = installment.DueDate,
-        Status = installment.Status.ToCode(),
-        PaidAt = installment.PaidAt,
-        CreatedAt = installment.CreatedAt
+        Id = contrato.Id,
+        ProyectoId = contrato.ProyectoId,
+        FechaFirma = contrato.FechaFirma,
+        IpCliente = contrato.IpCliente,
+        CoordenadasGps = contrato.CoordenadasGps,
+        HashSha256 = contrato.HashSha256,
+        PdfUrl = contrato.PdfUrl,
+        FirmadoPor = contrato.FirmadoPor
     };
 
-    public static ContractDto ToDto(this ContractDocument contract) => new()
+    public static CitaCalendarioDto ToDto(this CitaMantenimiento cita) => new()
     {
-        ContractId = contract.ContractId,
-        ProjectId = contract.ProjectId,
-        GeneratedPdfUrl = contract.GeneratedPdfUrl,
-        DigitalSignatureUrl = contract.DigitalSignatureUrl,
-        SignedBy = contract.SignedBy,
-        SignedAt = contract.SignedAt,
-        GeneratedAt = contract.GeneratedAt
-    };
-
-    public static AppointmentDto ToDto(this Appointment appointment) => new()
-    {
-        AppointmentId = appointment.AppointmentId,
-        ProjectId = appointment.ProjectId,
-        GardenerId = appointment.GardenerId,
-        ScheduledDate = appointment.ScheduledDate,
-        Status = appointment.Status.ToCode(),
-        Notes = appointment.Notes,
-        RescheduledFromId = appointment.RescheduledFromId,
-        RescheduledAt = appointment.RescheduledAt,
-        CreatedAt = appointment.CreatedAt
+        Id = cita.Id,
+        ClienteId = cita.ClienteId,
+        ProyectoId = cita.ProyectoId,
+        JardineroId = cita.JardineroId,
+        TipoServicio = cita.TipoServicio,
+        FechaInicio = cita.FechaInicio,
+        FechaFin = cita.FechaFin,
+        Direccion = cita.Direccion,
+        EstadoPago = cita.EstadoPago,
+        EstadoCita = cita.EstadoCita,
+        NotasCampo = cita.NotasCampo
     };
 }

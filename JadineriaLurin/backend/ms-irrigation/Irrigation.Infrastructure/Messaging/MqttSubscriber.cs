@@ -46,8 +46,8 @@ public sealed class MqttSubscriber : BackgroundService
 
         _logger.LogInformation(
             "Iniciando escucha MQTT en {Host}:{Port} con filtro '{Filter}'",
-            _options.Host,
-            _options.Port,
+            _options.BrokerHost,
+            _options.BrokerPort,
             _options.AckTopicFilter);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -103,7 +103,7 @@ public sealed class MqttSubscriber : BackgroundService
     private async Task ConnectAndSubscribeAsync(CancellationToken cancellationToken)
     {
         var optionsBuilder = new MqttClientOptionsBuilder()
-            .WithTcpServer(_options.Host, _options.Port)
+            .WithTcpServer(_options.BrokerHost, _options.BrokerPort)
             .WithKeepAlivePeriod(TimeSpan.FromSeconds(_options.KeepAliveSeconds));
 
         if (!string.IsNullOrWhiteSpace(_options.Username))
@@ -122,8 +122,8 @@ public sealed class MqttSubscriber : BackgroundService
         _logger.LogInformation(
             "Suscrito al tópico '{Topic}' en {Host}:{Port}",
             _options.AckTopicFilter,
-            _options.Host,
-            _options.Port);
+            _options.BrokerHost,
+            _options.BrokerPort);
     }
 
     private Task OnDisconnectedAsync(MqttClientDisconnectedEventArgs args)

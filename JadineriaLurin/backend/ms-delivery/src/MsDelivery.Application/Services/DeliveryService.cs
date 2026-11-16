@@ -75,6 +75,88 @@ public sealed class DeliveryService : IDeliveryService
         return MapToDto(order);
     }
 
+    /// <summary>
+    /// Crea la orden logística disparada por una venta POS. La fecha/hora se
+    /// programa por defecto para el día siguiente a las 09:00 y la capacidad se
+    /// deduce del peso/volumen declarados en el checkout.
+    /// </summary>
+    public async Task<DeliveryOrderDto> CreateOrderFromSaleAsync(
+        CreateDeliveryOrderFromSaleRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.SaleId == Guid.Empty)
+            throw new DomainException("La orden de entrega debe indicar la venta de origen (SaleId).");
+
+        if (string.IsNullOrWhiteSpace(request.Address))
+            throw new DomainException("La dirección de entrega es obligatoria.");
+
+        if (string.IsNullOrWhiteSpace(request.Phone))
+            throw new DomainException("El teléfono de contacto es obligatorio.");
+
+        if (await _repository.GetOrderBySaleIdAsync(request.SaleId, cancellationToken) is not null)
+            throw new DomainException($"Ya existe una orden de entrega registrada para la venta '{request.SaleId}'.");
+
+        var address = request.Address.Trim();
+        if (!string.IsNullOrWhiteSpace(request.District))
+            address = $"{address}, {request.District.Trim()}";
+
+        if (address.Length > 300)
+            address = address[..300];
+
+        var reference = string.Join(" | ", new[]
+        {
+            request.Reference,
+            request.Notes
+        }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+        if (string.IsNullOrWhiteSpace(reference))
+            reference = request.District?.Trim() ?? "Entrega a domicilio";
+
+        if (reference.Length > 200)
+            reference = reference[..200];
+
+        var deliveryDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+
+        var order = new DeliveryOrder
+        {
+            Id = Guid.NewGuid(),
+            SaleId = request.SaleId,
+            Address = address,
+            DeliveryDate = deliveryDate,
+            DeliveryTime = new TimeOnly(9, 0),
+            Phone = request.Phone.Trim(),
+            Reference = reference,
+            RequiredCapacity = ResolveCapacity(request.WeightKg, request.VolumeM3),
+            Status = DeliveryStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        await TryAutoAssignAsync(order, cancellationToken);
+
+        await _repository.AddOrderAsync(order, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation(
+            "Orden {OrderId} creada desde la venta {SaleId} (capacidad {Capacity}, {Weight} kg / {Volume} m3).",
+            order.Id, order.SaleId, order.RequiredCapacity.ToCode(), request.WeightKg, request.VolumeM3);
+
+        return MapToDto(order);
+    }
+
+    private static CapacityLevel ResolveCapacity(decimal weightKg, decimal volumeM3)
+    {
+        if (weightKg <= 10m && volumeM3 <= 0.2m)
+            return CapacityLevel.Small;
+
+        if (weightKg <= 50m && volumeM3 <= 1m)
+            return CapacityLevel.Medium;
+
+        return CapacityLevel.Large;
+    }
+
     public async Task<DeliveryOrderDto?> GetOrderAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
         var order = await _repository.GetOrderByIdAsync(orderId, includeDriver: true, cancellationToken);

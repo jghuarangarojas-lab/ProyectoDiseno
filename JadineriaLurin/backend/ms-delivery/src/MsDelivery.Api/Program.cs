@@ -1,6 +1,9 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.IdentityModel.Tokens;
 using MsDelivery.Api.Middleware;
 using MsDelivery.Application;
 using MsDelivery.Infrastructure;
@@ -15,6 +18,31 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+// Validación del JWT emitido por ms-auth (misma clave compartida en lurin_network).
+var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("La sección 'Jwt' no está configurada en appsettings.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.RequireHttpsMetadata = false;
+        options.MapInboundClaims = true;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey))
+        };
+    });
+
+builder.Services.AddAuthorization();
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? new[] { "http://localhost:4200", "http://localhost:5173" };
 
@@ -27,18 +55,24 @@ var app = builder.Build();
 
 app.UseMiddleware<DomainExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (!app.Environment.IsProduction())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
 
-    using var scope = app.Services.CreateScope();
+// El esquema y los datos base se aplican en cualquier entorno (incluido Docker),
+// de modo que el contenedor quede operativo contra el esquema delivery de lurin_smart.
+using (var scope = app.Services.CreateScope())
+{
     var dbContext = scope.ServiceProvider.GetRequiredService<DeliveryDbContext>();
     await dbContext.Database.MigrateAsync();
     await DeliveryDbContextSeed.SeedAsync(dbContext);
 }
 
 app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
 var fileStorageOptions = app.Configuration
         .GetSection(LocalFileStorageOptions.SectionName)
@@ -62,3 +96,13 @@ app.UseStaticFiles(new StaticFileOptions
 app.MapControllers();
 
 app.Run();
+
+public sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+
+    public string Issuer { get; set; } = "ms-auth";
+    public string Audience { get; set; } = "jardineria-lurin";
+    public string SecretKey { get; set; } = string.Empty;
+    public int ExpirationMinutes { get; set; } = 480;
+}

@@ -1,7 +1,8 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { menuItemsForRole } from '../../constants/menu';
+import { menuGroupsForRole } from '../../constants/menu';
+import { ChevronDownIcon } from '../icons';
 import { ViveroLogo } from './ViveroLogo';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -22,7 +23,7 @@ const SidebarContent: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const items = menuItemsForRole(user?.role);
+  const groups = menuGroupsForRole(user?.role);
 
   const handleLogout = () => {
     logout();
@@ -41,25 +42,79 @@ const SidebarContent: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Menú principal">
-        {items.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `block rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-green-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`
-            }
-          >
-            {item.label}
-          </NavLink>
+      <nav
+        className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+        aria-label="Menú principal"
+      >
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              {group.label}
+            </p>
+
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const canAccessItem = user ? item.roles.includes(user.role) : false;
+                const children = item.children ?? [];
+                const hasChildren = children.length > 0;
+
+                return (
+                  <div key={item.path}>
+                    {canAccessItem ? (
+                      <NavLink
+                        to={item.path}
+                        onClick={onNavigate}
+                        className={({ isActive }) =>
+                          `flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                            isActive
+                              ? 'bg-green-600 text-white shadow-sm'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {hasChildren && (
+                          <ChevronDownIcon className="h-4 w-4 shrink-0 opacity-60" />
+                        )}
+                      </NavLink>
+                    ) : (
+                      // El rol no puede entrar al módulo, pero sí a alguna subopción.
+                      <p className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-slate-500">
+                        <span className="truncate">{item.label}</span>
+                        {hasChildren && (
+                          <ChevronDownIcon className="h-4 w-4 shrink-0 opacity-60" />
+                        )}
+                      </p>
+                    )}
+
+                    {hasChildren && (
+                      <div className="mt-1 ml-3 space-y-1 border-l border-slate-200 pl-3">
+                        {children.map((child) => (
+                          <NavLink
+                            key={child.path}
+                            to={child.path}
+                            onClick={onNavigate}
+                            className={({ isActive }) =>
+                              `block rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
+                                isActive
+                                  ? 'bg-green-50 text-green-700'
+                                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                              }`
+                            }
+                          >
+                            {child.label}
+                          </NavLink>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         ))}
 
-        {items.length === 0 && (
+        {groups.length === 0 && (
           <p className="px-3 py-2 text-sm text-slate-400">
             Tu rol no tiene módulos asignados. Contacta al administrador.
           </p>

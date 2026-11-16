@@ -13,7 +13,7 @@ public class IrrigationActivityTests
         var activity = new IrrigationActivity
         {
             Id = Guid.NewGuid(),
-            SectorId = ""S1"",
+            SectorId = "S1",
             DurationMinutes = 10,
             TriggerType = TriggerType.Manual,
             RequestedAt = DateTime.UtcNow

@@ -1,0 +1,15 @@
+# Contexto de build: ./backend
+# Excluye artefactos de compilación, dependencias y archivos locales.
+**/bin/
+**/obj/
+**/node_modules/
+**/storage/
+**/tests/
+**/TestResults/
+**/.vs/
+**/.idea/
+**/*.user
+**/*.suo
+**/*.log
+**/.env
+**/.env.*

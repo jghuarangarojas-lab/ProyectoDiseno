@@ -15,7 +15,7 @@ public class DeviceAlertTests
             Id = Guid.NewGuid(),
             IotDeviceId = Guid.NewGuid(),
             IssueType = AlertIssueType.ConnectionLost,
-            Message = ""Sin conexion"",
+            Message = "Sin conexion",
             IsRead = false,
             CreatedAt = DateTime.UtcNow
         };

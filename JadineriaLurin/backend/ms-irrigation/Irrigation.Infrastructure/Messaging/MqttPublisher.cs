@@ -29,8 +29,8 @@ public sealed class MqttPublisher : IMqttPublisher
         {
             _logger.LogWarning(
                 "Conexión MQTT perdida con {Host}:{Port} ({Reason})",
-                _options.Host,
-                _options.Port,
+                _options.BrokerHost,
+                _options.BrokerPort,
                 args.Reason);
             return Task.CompletedTask;
         };
@@ -117,7 +117,7 @@ public sealed class MqttPublisher : IMqttPublisher
             }
 
             var optionsBuilder = new MqttClientOptionsBuilder()
-                .WithTcpServer(_options.Host, _options.Port)
+                .WithTcpServer(_options.BrokerHost, _options.BrokerPort)
                 .WithKeepAlivePeriod(TimeSpan.FromSeconds(_options.KeepAliveSeconds));
 
             if (!string.IsNullOrWhiteSpace(_options.Username))
@@ -130,10 +130,10 @@ public sealed class MqttPublisher : IMqttPublisher
             if (!_client.IsConnected)
             {
                 throw new IrrigationApplicationException(
-                    $"No se pudo establecer la conexión con el broker MQTT en {_options.Host}:{_options.Port}.");
+                    $"No se pudo establecer la conexión con el broker MQTT en {_options.BrokerHost}:{_options.BrokerPort}.");
             }
 
-            _logger.LogInformation("Conectado al broker MQTT en {Host}:{Port}", _options.Host, _options.Port);
+            _logger.LogInformation("Conectado al broker MQTT en {Host}:{Port}", _options.BrokerHost, _options.BrokerPort);
         }
         finally
         {

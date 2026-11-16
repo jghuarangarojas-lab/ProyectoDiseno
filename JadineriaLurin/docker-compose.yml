@@ -1,0 +1,346 @@
+# ============================================================================
+# Jardinería Lurín Smart - Topología de despliegue
+# ----------------------------------------------------------------------------
+# Red privada : lurin_network (bridge)
+# Expuestos   : frontend :3000  y  api-gateway :5000  (únicos `ports:`)
+# Internos    : 7 microservicios (8001-8007), mosquitto (1883), postgres (5432)
+#
+# Base de datos unificada:
+#   lurin_smart         -> esquemas auth, inventory, iot, irrigation,
+#                          commercial, services, delivery
+#   lurin_smart_backup  -> respaldo sincronizado por `db-backup-sync`
+#
+# Uso:
+#   docker compose --env-file .env up -d --build
+#   docker compose config          # validar sintaxis y mapeos
+#   docker compose ps              # estado de contenedores
+# ============================================================================
+
+name: jardineria-lurin
+
+# ---------------------------------------------------------------------------
+# Configuración común de JWT (misma clave/emisor que ms-auth en todos los
+# microservicios para validar los tokens emitidos por el servicio de auth).
+# ---------------------------------------------------------------------------
+x-jwt-env: &jwt-env
+  Jwt__Issuer: ${JWT_ISSUER:-ms-auth}
+  Jwt__Audience: ${JWT_AUDIENCE:-jardineria-lurin}
+  Jwt__SecretKey: ${JWT_SECRET_KEY:-DEV_SECRET_KEY_CAMBIAR_EN_PRODUCCION_1234567890_ABCDEFGHIJKLMNOP}
+
+x-service-base: &service-base
+  restart: unless-stopped
+  networks:
+    - lurin_network
+
+services:
+  # =========================================================================
+  # INFRAESTRUCTURA (solo accesible dentro de lurin_network)
+  # =========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    <<: *service-base
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgre}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_PORT: "5432"
+    # NO se publica al host: los microservicios resuelven `postgres:5432`.
+    expose:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/00-init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # -------------------------------------------------------------------------
+  # Respaldo continuo: copia lurin_smart -> lurin_smart_backup.
+  # No publica puertos; solo habla con `postgres` dentro de lurin_network.
+  # -------------------------------------------------------------------------
+  db-backup-sync:
+    image: postgres:16-alpine
+    container_name: db-backup-sync
+    <<: *service-base
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgre}
+      PRIMARY_DATABASE: ${POSTGRES_PRIMARY_DB:-lurin_smart}
+      BACKUP_DATABASE: ${POSTGRES_BACKUP_DB:-lurin_smart_backup}
+      SYNC_INTERVAL_SECONDS: ${DB_SYNC_INTERVAL_SECONDS:-300}
+    volumes:
+      - ./docker/postgres/sync-backup.sh:/usr/local/bin/sync-backup.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/sync-backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    <<: *service-base
+    # Para conectar nodos físicos ESP32 desde la Wi-Fi local, descomentar:
+    # ports:
+    #   - "1883:1883"
+    expose:
+      - "1883"
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # =========================================================================
+  # MICROSERVICIOS BACKEND (puertos internos 8001-8007)
+  # =========================================================================
+  ms-auth:
+    build:
+      context: ./backend
+      dockerfile: ms-auth/Dockerfile
+    container_name: ms-auth
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8001
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Frontend__ResetPasswordUrl: http://localhost:3000/reset-password
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ms-inventory:
+    build:
+      context: ./backend
+      dockerfile: ms-inventory/Dockerfile
+    container_name: ms-inventory
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8002
+      ConnectionStrings__InventoryDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - inventory_storage:/app/storage
+
+  ms-iot:
+    build:
+      context: ./backend
+      dockerfile: ms-iot-monitoring/Dockerfile
+    container_name: ms-iot
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8003
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Mqtt__Enabled: "true"
+      Mqtt__BrokerHost: mosquitto
+      Mqtt__BrokerPort: "1883"
+      IrrigationApi__BaseUrl: http://ms-irrigation:8004/
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      ms-irrigation:
+        condition: service_started
+
+  ms-irrigation:
+    build:
+      context: ./backend
+      dockerfile: ms-irrigation/Dockerfile
+    container_name: ms-irrigation
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8004
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Mqtt__Enabled: "true"
+      Mqtt__BrokerHost: mosquitto
+      Mqtt__BrokerPort: "1883"
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+
+  ms-commercial:
+    build:
+      context: ./backend
+      dockerfile: ms-commercial/Dockerfile
+    container_name: ms-commercial
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8005
+      ConnectionStrings__CommercialDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      InventoryApi__BaseUrl: http://ms-inventory:8002/
+      DeliveryApi__BaseUrl: http://ms-delivery:8007/
+      ReceiptStorage__RootPath: storage
+      ReceiptStorage__PublicPath: /api/commercial/invoices
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8005"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ms-inventory:
+        condition: service_started
+      ms-delivery:
+        condition: service_started
+    volumes:
+      - commercial_storage:/app/storage
+
+  ms-services:
+    build:
+      context: ./backend
+      dockerfile: ms-services/Dockerfile
+    container_name: ms-services
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8006
+      ConnectionStrings__ServicesDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Integrations__Inventory__Enabled: "false"
+      Integrations__Inventory__BaseUrl: http://ms-inventory:8002
+      Integrations__Inventory__PricePath: /api/inventory/products/{id}/price
+      Integrations__Commercial__BaseUrl: http://ms-commercial:8005
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ms-auth:
+        condition: service_started
+      ms-inventory:
+        condition: service_started
+      ms-commercial:
+        condition: service_started
+    volumes:
+      - services_storage:/app/storage
+
+  ms-delivery:
+    build:
+      context: ./backend
+      dockerfile: ms-delivery/Dockerfile
+    container_name: ms-delivery
+    <<: *service-base
+    environment:
+      <<: *jwt-env
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8007
+      ConnectionStrings__DeliveryDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Cors__AllowedOrigins__0: http://localhost:3000
+    expose:
+      - "8007"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - delivery_storage:/app/storage
+
+  # =========================================================================
+  # API GATEWAY (YARP) - expuesto al host en :5000
+  # =========================================================================
+  api-gateway:
+    build:
+      context: ./backend
+      dockerfile: api-gateway/Dockerfile
+    container_name: api-gateway
+    <<: *service-base
+    environment:
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:5000
+      Cors__AllowedOrigins__0: http://localhost:3000
+      Cors__AllowedOrigins__1: http://localhost:5173
+    ports:
+      - "5000:5000"
+    depends_on:
+      ms-auth:
+        condition: service_started
+      ms-inventory:
+        condition: service_started
+      ms-iot:
+        condition: service_started
+      ms-irrigation:
+        condition: service_started
+      ms-commercial:
+        condition: service_started
+      ms-services:
+        condition: service_started
+      ms-delivery:
+        condition: service_started
+
+  # =========================================================================
+  # FRONTEND (React + Nginx) - expuesto al host en :3000
+  # =========================================================================
+  frontend:
+    build:
+      context: ./frontend/lurin-smart-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_GATEWAY_URL: ${VITE_API_GATEWAY_URL:-http://localhost:5000}
+    container_name: frontend
+    <<: *service-base
+    ports:
+      - "3000:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
+
+networks:
+  lurin_network:
+    name: lurin_network
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mosquitto_data:
+  inventory_storage:
+  delivery_storage:
+  services_storage:
+  commercial_storage:

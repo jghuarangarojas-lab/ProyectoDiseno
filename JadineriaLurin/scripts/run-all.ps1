@@ -20,13 +20,16 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $frontendDir = Join-Path $repoRoot "frontend\lurin-smart-web"
 
+# Puertos internos estandarizados (mismos que usa lurin_network en Docker).
 $services = @(
-    @{ Name = "ms-auth";           Project = "backend\ms-auth\Auth.Api";               Url = "http://localhost:5080" },
-    @{ Name = "ms-inventory";      Project = "backend\ms-inventory\src\MsInventory.Api"; Url = "http://localhost:5213" },
-    @{ Name = "ms-delivery";       Project = "backend\ms-delivery\src\MsDelivery.Api";   Url = "http://localhost:5214" },
-    @{ Name = "ms-services";       Project = "backend\ms-services\src\MsServices.Api";   Url = "http://localhost:5215" },
-    @{ Name = "ms-iot-monitoring"; Project = "backend\ms-iot-monitoring\Iot.Api";        Url = "http://localhost:5084" },
-    @{ Name = "ms-irrigation";     Project = "backend\ms-irrigation\Irrigation.Api";     Url = "http://localhost:5083" }
+    @{ Name = "ms-auth";           Project = "backend\ms-auth\Auth.Api";                 Url = "http://localhost:8001" },
+    @{ Name = "ms-inventory";      Project = "backend\ms-inventory\src\MsInventory.Api";  Url = "http://localhost:8002" },
+    @{ Name = "ms-iot-monitoring"; Project = "backend\ms-iot-monitoring\Iot.Api";         Url = "http://localhost:8003" },
+    @{ Name = "ms-irrigation";     Project = "backend\ms-irrigation\Irrigation.Api";      Url = "http://localhost:8004" },
+    @{ Name = "ms-commercial";     Project = "backend\ms-commercial\MsCommercial.Api";    Url = "http://localhost:8005" },
+    @{ Name = "ms-services";       Project = "backend\ms-services\src\MsServices.Api";    Url = "http://localhost:8006" },
+    @{ Name = "ms-delivery";       Project = "backend\ms-delivery\src\MsDelivery.Api";    Url = "http://localhost:8007" },
+    @{ Name = "api-gateway";       Project = "backend\api-gateway";                        Url = "http://localhost:5000" }
 )
 
 function Resolve-ProjectPath {

@@ -1,7 +1,7 @@
 <#
     Crea la base de datos unificada de Jardinería Lurín Smart y su base de respaldo.
     Cada microservicio usa un esquema propio dentro de la misma base:
-        auth, inventory, delivery, services, irrigation, iot
+        auth, inventory, delivery, services, irrigation, iot, commercial
 #>
 param(
     [string]$HostName = "localhost",
@@ -26,7 +26,7 @@ if (-not (Test-Path -LiteralPath $psql)) {
     $psql = $command.Source
 }
 
-$schemas = @("auth", "inventory", "delivery", "services", "irrigation", "iot")
+$schemas = @("auth", "inventory", "iot", "irrigation", "commercial", "services", "delivery")
 
 function Invoke-Psql {
     param(

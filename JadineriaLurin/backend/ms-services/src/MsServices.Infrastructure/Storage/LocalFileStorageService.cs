@@ -8,7 +8,7 @@ public sealed class LocalFileStorageService : IFileStorageService
 {
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf"
+        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".dwg", ".dxf"
     };
 
     private readonly LocalFileStorageOptions _options;
@@ -18,7 +18,11 @@ public sealed class LocalFileStorageService : IFileStorageService
         _options = options.Value;
     }
 
-    public async Task<string> SaveAsync(Stream content, string fileName, string folder, CancellationToken cancellationToken = default)
+    public async Task<string> SaveAsync(
+        Stream content,
+        string fileName,
+        string folder,
+        CancellationToken cancellationToken = default)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
         if (!AllowedExtensions.Contains(extension))
@@ -28,7 +32,9 @@ public sealed class LocalFileStorageService : IFileStorageService
         var storedFileName = $"{Guid.NewGuid():N}{extension}";
         var dateSegment = DateTime.UtcNow.ToString("yyyy/MM");
         var relativeFolder = $"{folder.Trim('/')}/{dateSegment}";
-        var fullFolder = Path.Combine(_options.RootPath, relativeFolder.Replace('/', Path.DirectorySeparatorChar));
+        var fullFolder = Path.Combine(
+            _options.RootPath,
+            relativeFolder.Replace('/', Path.DirectorySeparatorChar));
 
         Directory.CreateDirectory(fullFolder);
 
@@ -39,14 +45,33 @@ public sealed class LocalFileStorageService : IFileStorageService
         return $"{_options.BaseUrl.TrimEnd('/')}/{relativeFolder}/{storedFileName}";
     }
 
+    public async Task<byte[]> ReadAsync(string fileUrl, CancellationToken cancellationToken = default)
+    {
+        var fullPath = ResolvePath(fileUrl);
+        if (!File.Exists(fullPath))
+            throw new NotFoundException("El archivo solicitado no existe en el almacenamiento del servicio.");
+
+        return await File.ReadAllBytesAsync(fullPath, cancellationToken);
+    }
+
     public Task DeleteAsync(string fileUrl, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(fileUrl))
             return Task.CompletedTask;
 
+        var fullPath = ResolvePath(fileUrl);
+
+        if (File.Exists(fullPath))
+            File.Delete(fullPath);
+
+        return Task.CompletedTask;
+    }
+
+    private string ResolvePath(string fileUrl)
+    {
         var baseUrl = "/" + _options.BaseUrl.Trim('/');
         if (!fileUrl.StartsWith(baseUrl, StringComparison.OrdinalIgnoreCase))
-            return Task.CompletedTask;
+            throw new DomainException("La URL del archivo no pertenece al almacenamiento del servicio.");
 
         var relativePath = fileUrl[baseUrl.Length..].TrimStart('/');
         var fullPath = Path.GetFullPath(Path.Combine(
@@ -55,11 +80,8 @@ public sealed class LocalFileStorageService : IFileStorageService
 
         var rootPath = Path.GetFullPath(_options.RootPath);
         if (!fullPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase))
-            return Task.CompletedTask;
+            throw new DomainException("La ruta del archivo es inválida.");
 
-        if (File.Exists(fullPath))
-            File.Delete(fullPath);
-
-        return Task.CompletedTask;
+        return fullPath;
     }
 }

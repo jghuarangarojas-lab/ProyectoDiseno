@@ -35,6 +35,7 @@ $services = @(
     @{ Name = "ms-auth"; WorkingDirectory = "backend\ms-auth"; Project = "Auth.Infrastructure"; StartupProject = "Auth.Api" },
     @{ Name = "ms-inventory"; WorkingDirectory = "backend\ms-inventory"; Project = "src\MsInventory.Infrastructure"; StartupProject = "src\MsInventory.Api" },
     @{ Name = "ms-delivery"; WorkingDirectory = "backend\ms-delivery"; Project = "src\MsDelivery.Infrastructure"; StartupProject = "src\MsDelivery.Api" },
+    @{ Name = "ms-commercial"; WorkingDirectory = "backend\ms-commercial"; Project = "MsCommercial.Infrastructure"; StartupProject = "MsCommercial.Api" },
     @{ Name = "ms-services"; WorkingDirectory = "backend\ms-services"; Project = "src\MsServices.Infrastructure"; StartupProject = "src\MsServices.Api" },
     @{ Name = "ms-irrigation"; WorkingDirectory = "backend\ms-irrigation"; Project = "Irrigation.Infrastructure"; StartupProject = "Irrigation.Api" },
     @{ Name = "ms-iot-monitoring"; WorkingDirectory = "backend\ms-iot-monitoring"; Project = "Iot.Infrastructure"; StartupProject = "Iot.Api" }

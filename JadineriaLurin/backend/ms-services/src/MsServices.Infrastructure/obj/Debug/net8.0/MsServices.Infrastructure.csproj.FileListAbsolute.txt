@@ -16,5 +16,6 @@ C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\Ms
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\obj\Debug\net8.0\refint\MsServices.Infrastructure.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\obj\Debug\net8.0\MsServices.Infrastructure.pdb
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\obj\Debug\net8.0\ref\MsServices.Infrastructure.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\bin\Debug\net8.0\questpdf_fonts_lato.br
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\bin\Debug\net8.0\LurinSmart.Persistence.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-services\src\MsServices.Infrastructure\bin\Debug\net8.0\LurinSmart.Persistence.pdb

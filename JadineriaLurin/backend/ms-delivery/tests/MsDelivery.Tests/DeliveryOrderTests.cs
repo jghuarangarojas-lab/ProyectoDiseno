@@ -13,12 +13,12 @@ public class DeliveryOrderTests
         var order = new DeliveryOrder
         {
             Id = Guid.NewGuid(),
-            OrderCode = ""ORD-001"",
-            CustomerName = ""Test"",
-            CustomerPhone = ""999999999"",
-            DeliveryAddress = ""Address"",
-            District = ""Lurin"",
-            ItemsSummary = ""[]"",
+            OrderCode = "ORD-001",
+            CustomerName = "Test",
+            CustomerPhone = "999999999",
+            DeliveryAddress = "Address",
+            District = "Lurin",
+            ItemsSummary = "[]",
             Status = DeliveryStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };

@@ -11,8 +11,8 @@ public class ProductPlantTests
         var product = new ProductPlant
         {
             Id = System.Guid.NewGuid(),
-            Sku = ""P1"",
-            CommonName = ""Test"",
+            Sku = "P1",
+            CommonName = "Test",
             StockAvailable = 5,
             StockMinimum = 10
         };

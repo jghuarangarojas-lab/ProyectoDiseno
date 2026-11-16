@@ -204,13 +204,9 @@
               "target": "Package",
               "version": "[8.0.11, )"
             },
-            "iText7": {
+            "QuestPDF": {
               "target": "Package",
-              "version": "[9.8.0, )"
-            },
-            "itext7.pdfhtml": {
-              "target": "Package",
-              "version": "[6.3.4, )"
+              "version": "[2026.9.2, )"
             }
           },
           "imports": [

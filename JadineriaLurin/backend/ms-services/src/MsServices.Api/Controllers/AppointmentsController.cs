@@ -1,74 +1,83 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsServices.Application.DTOs;
 using MsServices.Application.Interfaces.Services;
+using MsServices.Domain.Enums;
 
 namespace MsServices.Api.Controllers;
 
 [ApiController]
-[Route("api")]
+[Authorize]
+[Route("api/services")]
 [Produces("application/json")]
 public sealed class AppointmentsController : ControllerBase
 {
-    private readonly IAppointmentService _appointmentService;
+    private readonly ICitaService _citas;
 
-    public AppointmentsController(IAppointmentService appointmentService)
-    {
-        _appointmentService = appointmentService;
-    }
+    public AppointmentsController(ICitaService citas) => _citas = citas;
 
-    [HttpGet("projects/{projectId:guid}/appointments")]
-    [ProducesResponseType<IReadOnlyList<AppointmentDto>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListByProject(Guid projectId, CancellationToken cancellationToken)
-    {
-        var appointments = await _appointmentService.ListByProjectAsync(projectId, cancellationToken);
-        return Ok(appointments);
-    }
-
-    [HttpPost("projects/{projectId:guid}/appointments")]
-    [ProducesResponseType<AppointmentDto>(StatusCodes.Status201Created)]
+    [HttpGet("appointments")]
+    [ProducesResponseType<IReadOnlyList<CitaCalendarioDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Schedule(
-        Guid projectId,
-        [FromBody] ScheduleAppointmentRequest request,
+    public async Task<IActionResult> List(
+        [FromQuery] DateTime? start,
+        [FromQuery] DateTime? end,
+        [FromQuery] Guid? jardineroId,
+        [FromQuery] string? tipoServicio,
+        [FromQuery] string? estadoPago,
         CancellationToken cancellationToken)
     {
-        var appointment = await _appointmentService.ScheduleAsync(projectId, request, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { appointmentId = appointment.AppointmentId }, appointment);
+        TipoServicioMantenimiento? tipo = null;
+        if (!string.IsNullOrWhiteSpace(tipoServicio))
+        {
+            if (!Enum.TryParse<TipoServicioMantenimiento>(tipoServicio.Trim(), ignoreCase: true, out var value))
+                return BadRequest(Problem($"Tipo de servicio inválido: '{tipoServicio}'. Valores: {string.Join(", ", Enum.GetNames<TipoServicioMantenimiento>())}."));
+
+            tipo = value;
+        }
+
+        EstadoPagoCita? pago = null;
+        if (!string.IsNullOrWhiteSpace(estadoPago))
+        {
+            if (!Enum.TryParse<EstadoPagoCita>(estadoPago.Trim(), ignoreCase: true, out var value))
+                return BadRequest(Problem($"Estado de pago inválido: '{estadoPago}'. Valores: {string.Join(", ", Enum.GetNames<EstadoPagoCita>())}."));
+
+            pago = value;
+        }
+
+        var citas = await _citas.ListAsync(start, end, jardineroId, tipo, pago, cancellationToken);
+        return Ok(citas);
     }
 
-    [HttpGet("appointments/{appointmentId:guid}")]
-    [ProducesResponseType<AppointmentDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetById(Guid appointmentId, CancellationToken cancellationToken)
-    {
-        var appointment = await _appointmentService.GetByIdAsync(appointmentId, cancellationToken);
-        return appointment is null ? NotFound() : Ok(appointment);
-    }
-
-    [HttpPost("appointments/{appointmentId:guid}/reschedule")]
-    [ProducesResponseType<RescheduleAppointmentResultDto>(StatusCodes.Status200OK)]
+    [HttpPost("appointments")]
+    [ProducesResponseType<CitaCalendarioDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Reschedule(
-        Guid appointmentId,
-        [FromBody] RescheduleAppointmentRequest request,
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Create(
+        [FromBody] CreateCitaDto dto,
         CancellationToken cancellationToken)
     {
-        var result = await _appointmentService.RescheduleAsync(appointmentId, request, cancellationToken);
-        return Ok(result);
+        var cita = await _citas.CreateAsync(dto, cancellationToken);
+        return Created($"/api/services/appointments/{cita.Id}", cita);
     }
 
-    [HttpPost("appointments/{appointmentId:guid}/cancel")]
-    [ProducesResponseType<AppointmentDto>(StatusCodes.Status200OK)]
+    [HttpPatch("appointments/{id:guid}/status")]
+    [ProducesResponseType<CitaCalendarioDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Cancel(
-        Guid appointmentId,
-        [FromBody] CancelAppointmentRequest request,
+    public async Task<IActionResult> UpdateStatus(
+        Guid id,
+        [FromBody] UpdateCitaStatusDto dto,
         CancellationToken cancellationToken)
     {
-        var appointment = await _appointmentService.CancelAsync(appointmentId, request, cancellationToken);
-        return Ok(appointment);
+        var cita = await _citas.UpdateStatusAsync(id, dto, cancellationToken);
+        return Ok(cita);
     }
+
+    private static ProblemDetails Problem(string detail) => new()
+    {
+        Status = StatusCodes.Status400BadRequest,
+        Title = "Solicitud inválida",
+        Detail = detail
+    };
 }

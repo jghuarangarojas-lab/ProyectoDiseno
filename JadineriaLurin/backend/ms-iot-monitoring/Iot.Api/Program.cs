@@ -1,3 +1,4 @@
+using System.Text;
 using Iot.Api.Hubs;
 using Iot.Api.Middlewares;
 using Iot.Api.Realtime;
@@ -5,7 +6,9 @@ using Iot.Application;
 using Iot.Application.Interfaces.Realtime;
 using Iot.Infrastructure;
 using Iot.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +30,31 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// Validación del JWT emitido por ms-auth (misma clave compartida en lurin_network).
+var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("La sección 'Jwt' no está configurada en appsettings.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.RequireHttpsMetadata = false;
+        options.MapInboundClaims = true;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey))
+        };
+    });
+
+builder.Services.AddAuthorization();
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
 builder.Services.AddCors(options =>
@@ -42,13 +70,15 @@ var app = builder.Build();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (!app.Environment.IsProduction())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
 app.UseCors("frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.MapHub<IotHub>("/hubs/iot");
 
@@ -95,4 +125,14 @@ static async Task ApplyDatabaseSchemaAsync(WebApplication application)
             await Task.Delay(TimeSpan.FromSeconds(retryDelaySeconds));
         }
     }
+}
+
+public sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+
+    public string Issuer { get; set; } = "ms-auth";
+    public string Audience { get; set; } = "jardineria-lurin";
+    public string SecretKey { get; set; } = string.Empty;
+    public int ExpirationMinutes { get; set; } = 480;
 }

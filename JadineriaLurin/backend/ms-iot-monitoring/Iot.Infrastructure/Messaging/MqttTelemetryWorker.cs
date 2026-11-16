@@ -52,8 +52,8 @@ public sealed class MqttTelemetryWorker : BackgroundService
         _logger.LogInformation(
             "Iniciando worker MQTT de telemetría en {Host}:{Port} (tópicos '{Telemetry}' y '{LastWill}'), " +
             "barrido de dispositivos caídos cada {Sweep}s",
-            _options.Host,
-            _options.Port,
+            _options.BrokerHost,
+            _options.BrokerPort,
             _options.TelemetryTopicFilter,
             _options.LastWillTopicFilter,
             _options.SweepIntervalSeconds);
@@ -120,7 +120,7 @@ public sealed class MqttTelemetryWorker : BackgroundService
     private async Task ConnectAndSubscribeAsync(CancellationToken cancellationToken)
     {
         var optionsBuilder = new MqttClientOptionsBuilder()
-            .WithTcpServer(_options.Host, _options.Port)
+            .WithTcpServer(_options.BrokerHost, _options.BrokerPort)
             .WithClientId(_options.ClientId)
             .WithKeepAlivePeriod(TimeSpan.FromSeconds(_options.KeepAliveSeconds));
 
@@ -142,8 +142,8 @@ public sealed class MqttTelemetryWorker : BackgroundService
             "Suscrito a los tópicos '{Telemetry}' y '{LastWill}' en {Host}:{Port}",
             _options.TelemetryTopicFilter,
             _options.LastWillTopicFilter,
-            _options.Host,
-            _options.Port);
+            _options.BrokerHost,
+            _options.BrokerPort);
     }
 
     private Task OnDisconnectedAsync(MqttClientDisconnectedEventArgs args)
