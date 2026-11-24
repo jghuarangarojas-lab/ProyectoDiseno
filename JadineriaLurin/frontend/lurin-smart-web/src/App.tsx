@@ -10,11 +10,20 @@ import { ViveroLogo } from './components/layout/ViveroLogo';
 import { rolesForPath } from './constants/menu';
 import { PosTerminalPage } from './modules/commercial/pages/PosTerminalPage';
 import { SalesHistoryPage } from './modules/commercial/pages/SalesHistoryPage';
+import { DispatchPlannerPage } from './modules/delivery/pages/DispatchPlannerPage';
+import { DriverRoutePage } from './modules/delivery/pages/DriverRoutePage';
 import { LogisticsDashboard } from './pages/LogisticsDashboard';
 import { DriverMobileApp } from './pages/DriverMobileApp';
 import IoTMonitoringPage from './pages/IoTMonitoringPage';
+import { IoTDashboardPage } from './modules/iot/pages/IoTDashboardPage';
+import { DevicesConfigPage } from './modules/iot/pages/DevicesConfigPage';
 import IrrigationDashboardPage from './pages/IrrigationDashboardPage';
+import { IrrigationControlPage } from './modules/irrigation/pages/IrrigationControlPage';
+import { IrrigationHistoryPage } from './modules/irrigation/pages/IrrigationHistoryPage';
 import InventoryPage from './pages/InventoryPage';
+import { PlantLotsPage } from './modules/inventory/pages/PlantLotsPage';
+import { SuppliesCatalogPage } from './modules/inventory/pages/SuppliesCatalogPage';
+import { LossesHistoryPage } from './modules/inventory/pages/LossesHistoryPage';
 import { ServicesCatalogPage } from './pages/services/ServicesCatalogPage';
 import { ProjectsListPage } from './pages/services/ProjectsListPage';
 import { ProjectDetailPage } from './pages/services/ProjectDetailPage';
@@ -22,6 +31,10 @@ import { MaintenanceCalendarPage } from './pages/services/MaintenanceCalendarPag
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { ProfilePage } from './modules/auth/pages/ProfilePage';
+import { UsersManagementPage } from './modules/auth/pages/UsersManagementPage';
+import { RolesPermissionsPage } from './modules/auth/pages/RolesPermissionsPage';
+import { AuditLogsPage } from './modules/auth/pages/AuditLogsPage';
 import './index.css';
 
 /** Rutas públicas (sin menú lateral ni sesión). */
@@ -91,6 +104,38 @@ function App() {
             <Route element={<ProtectedLayout />}>
               <Route path="/" element={<Navigate to="/pos" replace />} />
               <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/security/users"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/security/users')}>
+                    <UsersManagementPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/security/roles"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/security/roles')}>
+                    <RolesPermissionsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/security/audit"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/security/audit')}>
+                    <AuditLogsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/pos"
                 element={
                   <ProtectedRoute roles={rolesForPath('/pos')}>
@@ -110,12 +155,52 @@ function App() {
                 path="/inventory"
                 element={
                   <ProtectedRoute roles={rolesForPath('/inventory')}>
+                    <PlantLotsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/inventory/supplies"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/inventory/supplies')}>
+                    <SuppliesCatalogPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/inventory/losses"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/inventory/losses')}>
+                    <LossesHistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/inventory/catalog"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/inventory/catalog')}>
                     <InventoryPage />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="/iot"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/iot')}>
+                    <IoTDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/iot/devices"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/iot/devices')}>
+                    <DevicesConfigPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/iot/mapa"
                 element={
                   <ProtectedRoute roles={rolesForPath('/iot')}>
                     <IoTMonitoringPage />
@@ -126,6 +211,22 @@ function App() {
                 path="/irrigation"
                 element={
                   <ProtectedRoute roles={rolesForPath('/irrigation')}>
+                    <IrrigationControlPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/irrigation/historial"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/irrigation/historial')}>
+                    <IrrigationHistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/irrigation/legacy"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/irrigation/legacy')}>
                     <IrrigationDashboardPage />
                   </ProtectedRoute>
                 }
@@ -143,6 +244,30 @@ function App() {
                 element={
                   <ProtectedRoute roles={rolesForPath('/logistics/driver')}>
                     <DriverMobileApp />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/logistics/dispatch"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/logistics/dispatch')}>
+                    <DispatchPlannerPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/logistics/driver/route"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/logistics/driver/route')}>
+                    <DriverRoutePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/logistics/driver/route/:routeId"
+                element={
+                  <ProtectedRoute roles={rolesForPath('/logistics/driver/route')}>
+                    <DriverRoutePage />
                   </ProtectedRoute>
                 }
               />
@@ -172,8 +297,12 @@ function App() {
               />
               <Route
                 path="/services/maintenance"
+                element={<Navigate to="/services/maintenance/appointments" replace />}
+              />
+              <Route
+                path="/services/maintenance/appointments"
                 element={
-                  <ProtectedRoute roles={rolesForPath('/services/maintenance')}>
+                  <ProtectedRoute roles={rolesForPath('/services/maintenance/appointments')}>
                     <MaintenanceCalendarPage />
                   </ProtectedRoute>
                 }

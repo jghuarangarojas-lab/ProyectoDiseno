@@ -6,6 +6,15 @@ import type { Product } from '../types/inventory';
 const DEBOUNCE_MS = 300;
 const MAX_SUGGESTIONS = 6;
 
+/** Normaliza texto para búsquedas: sin acentos, sin ñ y en minúsculas. */
+const normalizeSearchText = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ñ/g, 'n')
+    .toLocaleLowerCase('es-PE')
+    .trim();
+
 interface UseProductSearchOptions {
   pageSize?: number;
 }
@@ -25,7 +34,8 @@ export interface UseProductSearchResult {
 export function useProductSearch(
   options: UseProductSearchOptions = {},
 ): UseProductSearchResult {
-  const { pageSize = 60 } = options;
+  // El backend permite hasta 100 por página; cubre todo el catálogo sembrado.
+  const { pageSize = 100 } = options;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedTerm, setDebouncedTerm] = useState('');
@@ -92,7 +102,7 @@ export function useProductSearch(
   }, [refresh]);
 
   const suggestions = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const term = normalizeSearchText(searchTerm);
 
     if (!term) {
       return [];
@@ -101,8 +111,8 @@ export function useProductSearch(
     return products
       .filter(
         (product) =>
-          product.sku.toLowerCase().includes(term) ||
-          product.commonName.toLowerCase().includes(term),
+          normalizeSearchText(product.sku).includes(term) ||
+          normalizeSearchText(product.commonName).includes(term),
       )
       .slice(0, MAX_SUGGESTIONS);
   }, [products, searchTerm]);

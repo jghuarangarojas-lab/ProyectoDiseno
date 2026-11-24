@@ -173,6 +173,275 @@ namespace MsDelivery.Infrastructure.Persistence.Migrations
                     b.ToTable("drivers", "delivery");
                 });
 
+            modelBuilder.Entity("MsDelivery.Domain.Entities.OrdenDespacho", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClienteNombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("cliente_nombre");
+
+                    b.Property<string>("ClienteTelefono")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("cliente_telefono");
+
+                    b.Property<string>("DireccionEntrega")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("direccion_entrega");
+
+                    b.Property<string>("Distrito")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("distrito");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("FotoIncidenciaUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("foto_incidencia_url");
+
+                    b.Property<string>("MotivoFallo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("motivo_fallo");
+
+                    b.Property<string>("NotasEspeciales")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas_especiales");
+
+                    b.Property<int>("OrdenSecuencia")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden_secuencia");
+
+                    b.Property<decimal>("PesoKg")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("peso_kg");
+
+                    b.Property<Guid?>("ProyectoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proyecto_id");
+
+                    b.Property<string>("ReferenciaUbicacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("referencia_ubicacion");
+
+                    b.Property<Guid?>("RutaDespachoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ruta_despacho_id");
+
+                    b.Property<Guid>("VentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("venta_id");
+
+                    b.Property<decimal>("VolumenM3")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("volumen_m3");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ordenes_despacho");
+
+                    b.HasIndex("Distrito")
+                        .HasDatabaseName("ix_ordenes_despacho_distrito");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("ix_ordenes_despacho_estado");
+
+                    b.HasIndex("VentaId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ordenes_despacho_venta_id");
+
+                    b.HasIndex("RutaDespachoId", "OrdenSecuencia")
+                        .HasDatabaseName("ix_ordenes_despacho_ruta_despacho_id_orden_secuencia");
+
+                    b.ToTable("ordenes_despacho", "delivery");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.PruebaEntrega", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConstanciaPdfUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("constancia_pdf_url");
+
+                    b.Property<DateTime>("FechaEntrega")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_entrega");
+
+                    b.Property<string>("FirmaClienteBase64")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("firma_cliente_base64");
+
+                    b.Property<string>("FotoEvidenciaUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("foto_evidencia_url");
+
+                    b.Property<double>("Latitud")
+                        .HasColumnType("double precision")
+                        .HasColumnName("latitud");
+
+                    b.Property<double>("Longitud")
+                        .HasColumnType("double precision")
+                        .HasColumnName("longitud");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid>("OrdenDespachoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("orden_despacho_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pruebas_entrega");
+
+                    b.HasIndex("OrdenDespachoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pruebas_entrega_orden_despacho_id");
+
+                    b.ToTable("pruebas_entrega", "delivery");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.RutaDespacho", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodigoRuta")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("codigo_ruta");
+
+                    b.Property<string>("EstadoRuta")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado_ruta");
+
+                    b.Property<DateOnly>("FechaDespacho")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_despacho");
+
+                    b.Property<decimal>("PesoTotalAsignadoKg")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("peso_total_asignado_kg");
+
+                    b.Property<Guid>("RepartidorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("repartidor_id");
+
+                    b.Property<Guid>("VehiculoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vehiculo_id");
+
+                    b.Property<decimal>("VolumenTotalAsignadoM3")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("volumen_total_asignado_m3");
+
+                    b.Property<string>("ZonaDestino")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("zona_destino");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rutas_despacho");
+
+                    b.HasIndex("CodigoRuta")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rutas_despacho_codigo_ruta");
+
+                    b.HasIndex("EstadoRuta")
+                        .HasDatabaseName("ix_rutas_despacho_estado_ruta");
+
+                    b.HasIndex("FechaDespacho")
+                        .HasDatabaseName("ix_rutas_despacho_fecha_despacho");
+
+                    b.HasIndex("RepartidorId")
+                        .HasDatabaseName("ix_rutas_despacho_repartidor_id");
+
+                    b.HasIndex("VehiculoId")
+                        .HasDatabaseName("ix_rutas_despacho_vehiculo_id");
+
+                    b.ToTable("rutas_despacho", "delivery");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.Vehiculo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<decimal>("CapacidadKg")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("capacidad_kg");
+
+                    b.Property<decimal>("CapacidadVolumenM3")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("capacidad_volumen_m3");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("MarcaModelo")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("marca_modelo");
+
+                    b.Property<string>("Placa")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("placa");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vehiculos");
+
+                    b.HasIndex("Placa")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vehiculos_placa");
+
+                    b.ToTable("vehiculos", "delivery");
+                });
+
             modelBuilder.Entity("MsDelivery.Domain.Entities.DeliveryOrder", b =>
                 {
                     b.HasOne("MsDelivery.Domain.Entities.Driver", "Driver")
@@ -184,9 +453,59 @@ namespace MsDelivery.Infrastructure.Persistence.Migrations
                     b.Navigation("Driver");
                 });
 
+            modelBuilder.Entity("MsDelivery.Domain.Entities.OrdenDespacho", b =>
+                {
+                    b.HasOne("MsDelivery.Domain.Entities.RutaDespacho", "RutaDespacho")
+                        .WithMany("Ordenes")
+                        .HasForeignKey("RutaDespachoId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ordenes_despacho_rutas_despacho_ruta_despacho_id");
+
+                    b.Navigation("RutaDespacho");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.PruebaEntrega", b =>
+                {
+                    b.HasOne("MsDelivery.Domain.Entities.OrdenDespacho", "OrdenDespacho")
+                        .WithOne("PruebaEntrega")
+                        .HasForeignKey("MsDelivery.Domain.Entities.PruebaEntrega", "OrdenDespachoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pruebas_entrega_ordenes_despacho_orden_despacho_id");
+
+                    b.Navigation("OrdenDespacho");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.RutaDespacho", b =>
+                {
+                    b.HasOne("MsDelivery.Domain.Entities.Vehiculo", "Vehiculo")
+                        .WithMany("Rutas")
+                        .HasForeignKey("VehiculoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rutas_despacho_vehiculos_vehiculo_id");
+
+                    b.Navigation("Vehiculo");
+                });
+
             modelBuilder.Entity("MsDelivery.Domain.Entities.Driver", b =>
                 {
                     b.Navigation("Orders");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.OrdenDespacho", b =>
+                {
+                    b.Navigation("PruebaEntrega");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.RutaDespacho", b =>
+                {
+                    b.Navigation("Ordenes");
+                });
+
+            modelBuilder.Entity("MsDelivery.Domain.Entities.Vehiculo", b =>
+                {
+                    b.Navigation("Rutas");
                 });
 #pragma warning restore 612, 618
         }

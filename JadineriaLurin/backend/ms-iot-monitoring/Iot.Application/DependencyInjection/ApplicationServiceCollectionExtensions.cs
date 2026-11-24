@@ -12,6 +12,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITelemetryService, TelemetryService>();
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddScoped<IAlertService, AlertService>();
+        services.AddScoped<IIotMonitoringService, IotMonitoringService>();
         return services;
     }
 }

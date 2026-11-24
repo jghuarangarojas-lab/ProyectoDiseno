@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Irrigation.Application")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5dde139a6b149e147f64bb242536322c94f15f27")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7262722175747347590320df60581f23c42809f8")]
 [assembly: System.Reflection.AssemblyProductAttribute("Irrigation.Application")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Irrigation.Application")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

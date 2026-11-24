@@ -27,6 +27,32 @@ public sealed class IotDeviceRepository : IIotDeviceRepository
             .FirstOrDefaultAsync(device => device.DeviceCode == deviceCode, cancellationToken);
     }
 
+    public Task<IotDevice?> GetByMacAddressAsync(string macAddress, CancellationToken cancellationToken = default)
+    {
+        var mac = macAddress.Trim().ToUpperInvariant();
+        return _dbContext.IotDevices
+            .Include(device => device.Threshold)
+            .FirstOrDefaultAsync(device => device.MacAddress == mac, cancellationToken);
+    }
+
+    public Task<IotDevice?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.IotDevices
+            .Include(device => device.Threshold)
+            .FirstOrDefaultAsync(device => device.Id == id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<IotDevice>> GetByCodigoSectorAsync(
+        string codigoSector,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.IotDevices
+            .Include(device => device.Threshold)
+            .Where(device => device.CodigoSector == codigoSector.Trim())
+            .OrderBy(device => device.DeviceCode)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<IotDevice>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.IotDevices

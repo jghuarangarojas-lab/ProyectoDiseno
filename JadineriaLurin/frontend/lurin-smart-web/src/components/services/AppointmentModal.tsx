@@ -15,6 +15,7 @@ import {
   toDateTimeLocalValue,
   uuid,
 } from './serviceUtils';
+import { getCodeInputClass } from '../../utils/codeInputClass';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -226,7 +227,7 @@ export function AppointmentModal({
                 id="am-cliente"
                 value={clienteId}
                 onChange={(event) => setClienteId(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={getCodeInputClass(clienteId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
                 required
               />
             </div>
@@ -239,7 +240,7 @@ export function AppointmentModal({
                 id="am-jardinero"
                 value={jardineroId}
                 onChange={(event) => setJardineroId(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={getCodeInputClass(jardineroId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
                 required
               />
             </div>
@@ -253,7 +254,7 @@ export function AppointmentModal({
               id="am-proyecto"
               value={proyectoId}
               onChange={(event) => setProyectoId(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              className={getCodeInputClass(proyectoId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
               placeholder="Déjalo vacío para mantenimiento independiente"
             />
           </div>

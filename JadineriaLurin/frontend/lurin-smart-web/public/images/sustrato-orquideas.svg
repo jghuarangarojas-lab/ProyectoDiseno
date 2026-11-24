@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Sustrato para orquídeas">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fce7f3"/><stop offset="100%" stop-color="#fbcfe8"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <circle cx="200" cy="140" r="94" fill="#fdf2f8" opacity=".85"/>
+  <path d="M164 88h72l16 28v104a14 14 0 0 1-14 14h-76a14 14 0 0 1-14-14V116z" fill="#831843"/>
+  <path d="M164 88h72l16 28h-88z" fill="#9d174d"/>
+  <rect x="164" y="128" width="72" height="72" rx="6" fill="#fff1f2"/>
+  <path d="M200 196c-8-22-6-40 6-54 12 14 14 32 6 54z" fill="#db2777"/>
+  <path d="M200 196c-20-14-28-30-26-48 20 4 32 20 32 44z" fill="#f472b6"/>
+  <path d="M200 196c20-14 28-30 26-48-20 4-32 20-32 44z" fill="#ec4899"/>
+  <circle cx="200" cy="184" r="6" fill="#fde68a"/>
+  <text x="200" y="264" text-anchor="middle" font-family="Arial,sans-serif" font-size="21" font-weight="700" fill="#831843">Sustrato orquídeas</text>
+</svg>

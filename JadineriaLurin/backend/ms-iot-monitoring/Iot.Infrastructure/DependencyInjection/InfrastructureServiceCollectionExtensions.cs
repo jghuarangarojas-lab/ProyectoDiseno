@@ -28,11 +28,18 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IIotDeviceRepository, IotDeviceRepository>();
         services.AddScoped<ITelemetryRepository, TelemetryRepository>();
         services.AddScoped<IDeviceAlertRepository, DeviceAlertRepository>();
+        services.AddScoped<IReglaUmbralSectorRepository, ReglaUmbralSectorRepository>();
 
         var irrigationOptions = configuration.GetSection(IrrigationApiOptions.SectionName).Get<IrrigationApiOptions>()
             ?? new IrrigationApiOptions();
 
         services.AddHttpClient<IIrrigationClient, IrrigationClient>(client =>
+        {
+            client.BaseAddress = new Uri($"{irrigationOptions.BaseUrl.TrimEnd('/')}/");
+            client.Timeout = TimeSpan.FromSeconds(irrigationOptions.TimeoutSeconds);
+        });
+
+        services.AddHttpClient<IIrrigationTriggerClient, IrrigationTriggerClient>(client =>
         {
             client.BaseAddress = new Uri($"{irrigationOptions.BaseUrl.TrimEnd('/')}/");
             client.Timeout = TimeSpan.FromSeconds(irrigationOptions.TimeoutSeconds);

@@ -14,7 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddSingleton<IIotStateNotifier, IotHubNotifier>();
+builder.Services.AddSingleton<IotHubNotifier>();
+builder.Services.AddSingleton<IIotStateNotifier>(provider => provider.GetRequiredService<IotHubNotifier>());
+builder.Services.AddSingleton<IIotRealtimeNotifier>(provider => provider.GetRequiredService<IotHubNotifier>());
 builder.Services.AddSignalR();
 builder.Services.AddControllers();
 

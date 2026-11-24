@@ -18,3 +18,4 @@ C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-delivery\src\Ms
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-delivery\src\MsDelivery.Infrastructure\obj\Debug\net8.0\ref\MsDelivery.Infrastructure.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-delivery\src\MsDelivery.Infrastructure\bin\Debug\net8.0\LurinSmart.Persistence.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-delivery\src\MsDelivery.Infrastructure\bin\Debug\net8.0\LurinSmart.Persistence.pdb
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-delivery\src\MsDelivery.Infrastructure\bin\Debug\net8.0\questpdf_fonts_lato.br

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { PRODUCT_CATEGORIES } from '../../constants/mermaReasons';
 import { RefreshIcon, SearchIcon, SpinnerIcon } from '../icons';
 import type { Product } from '../../types/inventory';
+import { getCodeInputClass } from '../../utils/codeInputClass';
 
 interface InventoryTopBarProps {
   searchTerm: string;
@@ -89,7 +90,7 @@ export function InventoryTopBar({
             onKeyDown={handleKeyDown}
             placeholder="Buscar por nombre o SKU (ej. V001)..."
             aria-label="Buscar productos"
-            className="w-full rounded-full border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+            className={getCodeInputClass(searchTerm, 'w-full rounded-full border py-2.5 pl-9 pr-4 text-sm outline-none transition focus:bg-white focus:ring-2')}
           />
 
           {showSuggestions && (

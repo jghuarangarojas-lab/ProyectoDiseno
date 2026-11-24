@@ -117,15 +117,7 @@ public sealed class InventoryController : ControllerBase
         return Ok(merma);
     }
 
-    [HttpPost("stock/deduct")]
-    [ProducesResponseType<DeductStockResultDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> DeductStock([FromBody] DeductStockRequest request, CancellationToken cancellationToken)
-    {
-        var result = await _inventoryService.DeductStockForSaleAsync(request, cancellationToken);
-        return Ok(result);
-    }
+    // El descuento de stock (contrato legacy y batch FEFO) se atiende en StockController.
 
     [HttpGet("shopping-list")]
     [ProducesResponseType<IReadOnlyList<ShoppingListItemDto>>(StatusCodes.Status200OK)]

@@ -23,6 +23,113 @@ namespace MsInventory.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MsInventory.Domain.Entities.Categoria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("TipoCatalogo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo_catalogo");
+
+                    b.HasKey("Id")
+                        .HasName("pk_categorias");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categorias_nombre");
+
+                    b.ToTable("categorias", "inventory");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.EspecieVegetal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("categoria_id");
+
+                    b.Property<string>("ImagenUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("imagen_url");
+
+                    b.Property<string>("NombreCientifico")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_cientifico");
+
+                    b.Property<string>("NombreComun")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_comun");
+
+                    b.Property<decimal>("PrecioUnitario")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("precio_unitario");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("sku");
+
+                    b.Property<int>("TiempoMaduracionDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("tiempo_maduracion_dias");
+
+                    b.Property<string>("TipoPlanta")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_planta");
+
+                    b.HasKey("Id")
+                        .HasName("pk_especies_vegetales");
+
+                    b.HasIndex("CategoriaId")
+                        .HasDatabaseName("ix_especies_vegetales_categoria_id");
+
+                    b.HasIndex("NombreComun")
+                        .HasDatabaseName("ix_especies_vegetales_nombre_comun");
+
+                    b.HasIndex("Sku")
+                        .IsUnique()
+                        .HasDatabaseName("ix_especies_vegetales_sku");
+
+                    b.ToTable("especies_vegetales", "inventory");
+                });
+
             modelBuilder.Entity("MsInventory.Domain.Entities.InventoryEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -70,6 +177,82 @@ namespace MsInventory.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_inventory_entries_supplier");
 
                     b.ToTable("inventory_entries", "inventory");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.LoteCultivo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CantidadActual")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad_actual");
+
+                    b.Property<int>("CantidadInicial")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad_inicial");
+
+                    b.Property<string>("CodigoLote")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("codigo_lote");
+
+                    b.Property<Guid>("EspecieId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("especie_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("FechaSiembra")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_siembra");
+
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_vencimiento");
+
+                    b.Property<string>("MesaBancal")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("mesa_bancal");
+
+                    b.Property<string>("NaveInvernadero")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nave_invernadero");
+
+                    b.Property<string>("Sector")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("sector");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lotes_cultivo");
+
+                    b.HasIndex("CodigoLote")
+                        .IsUnique()
+                        .HasDatabaseName("ix_lotes_cultivo_codigo_lote");
+
+                    b.HasIndex("EspecieId")
+                        .HasDatabaseName("ix_lotes_cultivo_especie_id");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("ix_lotes_cultivo_estado");
+
+                    b.HasIndex("FechaVencimiento")
+                        .HasDatabaseName("ix_lotes_cultivo_fecha_vencimiento");
+
+                    b.ToTable("lotes_cultivo", "inventory");
                 });
 
             modelBuilder.Entity("MsInventory.Domain.Entities.MermaRecord", b =>
@@ -188,6 +371,149 @@ namespace MsInventory.Infrastructure.Persistence.Migrations
                     b.ToTable("product_plants", "inventory");
                 });
 
+            modelBuilder.Entity("MsInventory.Domain.Entities.ProductoInsumo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("categoria_id");
+
+                    b.Property<DateOnly?>("FechaVencimiento")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha_vencimiento");
+
+                    b.Property<string>("ImagenUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("imagen_url");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre");
+
+                    b.Property<decimal>("PrecioUnitario")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("precio_unitario");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("sku");
+
+                    b.Property<decimal>("StockActual")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("stock_actual");
+
+                    b.Property<decimal>("StockMinimo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("stock_minimo");
+
+                    b.Property<string>("TipoInsumo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo_insumo");
+
+                    b.Property<string>("UnidadMedida")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("unidad_medida");
+
+                    b.HasKey("Id")
+                        .HasName("pk_productos_insumo");
+
+                    b.HasIndex("CategoriaId")
+                        .HasDatabaseName("ix_productos_insumo_categoria_id");
+
+                    b.HasIndex("Sku")
+                        .IsUnique()
+                        .HasDatabaseName("ix_productos_insumo_sku");
+
+                    b.HasIndex("TipoInsumo")
+                        .HasDatabaseName("ix_productos_insumo_tipo_insumo");
+
+                    b.ToTable("productos_insumo", "inventory");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.RegistroMerma", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CantidadAfectada")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad_afectada");
+
+                    b.Property<string>("Causa")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("causa");
+
+                    b.Property<string>("EvidenciaFotograficaUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("evidencia_fotografica_url");
+
+                    b.Property<DateTime>("FechaRegistro")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_registro");
+
+                    b.Property<Guid>("LoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lote_id");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<Guid>("RegistradoPorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("registrado_por_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_registros_merma");
+
+                    b.HasIndex("FechaRegistro")
+                        .HasDatabaseName("ix_registros_merma_fecha_registro");
+
+                    b.HasIndex("LoteId")
+                        .HasDatabaseName("ix_registros_merma_lote_id");
+
+                    b.ToTable("registros_merma", "inventory");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.EspecieVegetal", b =>
+                {
+                    b.HasOne("MsInventory.Domain.Entities.Categoria", "Categoria")
+                        .WithMany("Especies")
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_especies_vegetales_categorias_categoria_id");
+
+                    b.Navigation("Categoria");
+                });
+
             modelBuilder.Entity("MsInventory.Domain.Entities.InventoryEntry", b =>
                 {
                     b.HasOne("MsInventory.Domain.Entities.ProductPlant", "Product")
@@ -200,6 +526,18 @@ namespace MsInventory.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("MsInventory.Domain.Entities.LoteCultivo", b =>
+                {
+                    b.HasOne("MsInventory.Domain.Entities.EspecieVegetal", "Especie")
+                        .WithMany("Lotes")
+                        .HasForeignKey("EspecieId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_lotes_cultivo_especies_vegetales_especie_id");
+
+                    b.Navigation("Especie");
+                });
+
             modelBuilder.Entity("MsInventory.Domain.Entities.MermaRecord", b =>
                 {
                     b.HasOne("MsInventory.Domain.Entities.ProductPlant", "Product")
@@ -210,6 +548,47 @@ namespace MsInventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_merma_records_product_plants_product_id");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.ProductoInsumo", b =>
+                {
+                    b.HasOne("MsInventory.Domain.Entities.Categoria", "Categoria")
+                        .WithMany("Insumos")
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_productos_insumo_categorias_categoria_id");
+
+                    b.Navigation("Categoria");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.RegistroMerma", b =>
+                {
+                    b.HasOne("MsInventory.Domain.Entities.LoteCultivo", "Lote")
+                        .WithMany("RegistrosMerma")
+                        .HasForeignKey("LoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_registros_merma_lotes_lote_id");
+
+                    b.Navigation("Lote");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.Categoria", b =>
+                {
+                    b.Navigation("Especies");
+
+                    b.Navigation("Insumos");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.EspecieVegetal", b =>
+                {
+                    b.Navigation("Lotes");
+                });
+
+            modelBuilder.Entity("MsInventory.Domain.Entities.LoteCultivo", b =>
+                {
+                    b.Navigation("RegistrosMerma");
                 });
 
             modelBuilder.Entity("MsInventory.Domain.Entities.ProductPlant", b =>

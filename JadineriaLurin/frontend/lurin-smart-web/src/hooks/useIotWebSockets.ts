@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IOT_HUB_URL } from '../config/api';
+import { authStorage } from '../lib/authStorage';
 import type { DeviceAlert, IotDevice, TelemetryRecord } from '../types/iot';
 
 export type IotSocketMode = 'simulation' | 'signalr';
@@ -106,7 +107,9 @@ export function useIotWebSockets(
       const signalr = await import('@microsoft/signalr');
 
       const hubConnection = new signalr.HubConnectionBuilder()
-        .withUrl(url)
+        .withUrl(url, {
+          accessTokenFactory: () => Promise.resolve(authStorage.getToken() ?? ''),
+        })
         .withAutomaticReconnect()
         .configureLogging(signalr.LogLevel.Warning)
         .build();

@@ -16,9 +16,11 @@ public sealed class DeliveryHttpClient : IDeliveryClient
     private readonly HttpClient _httpClient;
     private readonly ILogger<DeliveryHttpClient> _logger;
 
-    public DeliveryHttpClient(HttpClient httpClient, ILogger<DeliveryHttpClient> logger)
+    public DeliveryHttpClient(
+        IHttpClientFactory httpClientFactory,
+        ILogger<DeliveryHttpClient> logger)
     {
-        _httpClient = httpClient;
+        _httpClient = httpClientFactory.CreateClient(HttpClientName);
         _logger = logger;
     }
 

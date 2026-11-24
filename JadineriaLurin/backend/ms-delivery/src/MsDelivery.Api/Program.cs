@@ -1,9 +1,11 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using MsDelivery.Api.Middleware;
 using MsDelivery.Application;
 using MsDelivery.Infrastructure;
@@ -16,7 +18,37 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "ms-delivery API",
+        Version = "v1",
+        Description = "Logística de última milla y comprobantes de entrega de Jardinería Lurín Smart."
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Ingrese el token JWT con el prefijo Bearer."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecurityScheme
+        {
+            Reference = new OpenApiReference
+            {
+                Type = ReferenceType.SecurityScheme,
+                Id = "Bearer"
+            }
+        }] = Array.Empty<string>()
+    });
+});
 
 // Validación del JWT emitido por ms-auth (misma clave compartida en lurin_network).
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
@@ -92,6 +124,15 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = filesRequestPath,
     ContentTypeProvider = new FileExtensionContentTypeProvider()
 });
+
+app.MapGet("/api/delivery/health", () => Results.Ok(new
+    {
+        status = "healthy",
+        service = "ms-delivery",
+        schema = "delivery"
+    }))
+    .WithTags("Health")
+    .AllowAnonymous();
 
 app.MapControllers();
 

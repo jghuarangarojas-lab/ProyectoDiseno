@@ -4,7 +4,11 @@ namespace Auth.Application.Services;
 
 public interface IAuthService
 {
-    Task<LoginResponseDto> LoginAsync(LoginRequestDto request, string? ipAddress, CancellationToken cancellationToken = default);
+    Task<LoginResponseDto> LoginAsync(
+        LoginRequestDto request,
+        string? ipAddress,
+        string? userAgent,
+        CancellationToken cancellationToken = default);
 
     Task ForgotPasswordAsync(ForgotPasswordRequestDto request, CancellationToken cancellationToken = default);
 

@@ -14,8 +14,7 @@ export const InactivityGuard: React.FC = () => {
   const { isWarningOpen, remainingSeconds, confirmPresence } = useInactivityLogout({
     isActive: isAuthenticated,
     onForceLogout: () => {
-      logout();
-      window.location.reload();
+      void logout().finally(() => window.location.reload());
     },
   });
 

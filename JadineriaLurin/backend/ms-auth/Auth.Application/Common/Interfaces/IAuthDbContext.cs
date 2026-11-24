@@ -7,6 +7,10 @@ public interface IAuthDbContext
 {
     DbSet<User> Users { get; }
     DbSet<Role> Roles { get; }
+    DbSet<Permiso> Permisos { get; }
+    DbSet<UsuarioRol> UsuarioRoles { get; }
+    DbSet<RolPermiso> RolPermisos { get; }
+    DbSet<SesionAuditoria> SesionesAuditoria { get; }
     DbSet<LoginHistory> LoginHistories { get; }
     DbSet<PasswordRecoveryToken> PasswordRecoveryTokens { get; }
 

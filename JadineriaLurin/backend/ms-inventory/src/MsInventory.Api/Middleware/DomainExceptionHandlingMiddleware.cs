@@ -32,6 +32,7 @@ public sealed class DomainExceptionHandlingMiddleware
         var (statusCode, title) = exception switch
         {
             ProductNotFoundException => (StatusCodes.Status404NotFound, "Producto no encontrado"),
+            InventoryEntityNotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado"),
             InsufficientStockException => (StatusCodes.Status409Conflict, "Stock insuficiente"),
             DomainException => (StatusCodes.Status400BadRequest, "Error de negocio"),
             InvalidOperationException => (StatusCodes.Status400BadRequest, "Solicitud inválida"),

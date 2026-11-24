@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Perlita agrícola">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <circle cx="200" cy="140" r="94" fill="#f0f9ff" opacity=".85"/>
+  <path d="M160 94h80l18 28v98a14 14 0 0 1-14 14h-88a14 14 0 0 1-14-14v-98z" fill="#0369a1"/>
+  <path d="M160 94h80l18 28h-98z" fill="#0284c7"/>
+  <rect x="160" y="132" width="80" height="76" rx="6" fill="#f8fafc"/>
+  <g fill="#e2e8f0" stroke="#94a3b8" stroke-width="2">
+    <circle cx="182" cy="154" r="9"/><circle cx="212" cy="150" r="11"/>
+    <circle cx="198" cy="178" r="10"/><circle cx="224" cy="184" r="7"/>
+    <circle cx="174" cy="186" r="7"/>
+  </g>
+  <path d="M200 208c-16-8-20-24-10-34 9-9 23-5 28 5 5 11-2 24-18 29z" fill="#22c55e"/>
+  <text x="200" y="264" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#075985">Perlita agrícola</text>
+</svg>

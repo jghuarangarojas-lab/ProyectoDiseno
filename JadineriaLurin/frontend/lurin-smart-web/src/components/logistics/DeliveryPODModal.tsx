@@ -90,8 +90,8 @@ export const DeliveryPODModal: React.FC<DeliveryPODModalProps> = ({ isOpen, onCl
     }`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-2 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-xl bg-white text-slate-900 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h3 className="text-base font-semibold text-slate-800">Prueba de Entrega (POD)</h3>
           <button onClick={handleClose} className="text-sm text-slate-500 hover:text-slate-700">

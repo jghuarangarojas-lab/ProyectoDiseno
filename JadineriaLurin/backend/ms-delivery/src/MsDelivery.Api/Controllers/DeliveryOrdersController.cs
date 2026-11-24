@@ -29,7 +29,9 @@ public sealed class DeliveryOrdersController : ControllerBase
         return CreatedAtAction(nameof(GetOrder), new { orderId = order.Id }, order);
     }
 
-    [HttpPost("from-sale")]
+    // El contrato "from-sale" ahora pertenece al modelo de última milla.
+    // Se conserva el comportamiento anterior bajo una ruta explícita.
+    [HttpPost("from-sale-legacy")]
     [ProducesResponseType<DeliveryOrderDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

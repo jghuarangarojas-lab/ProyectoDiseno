@@ -93,10 +93,10 @@ export function MaintenanceCalendarPage() {
         <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-              Agenda operativa
+              Mantenimiento
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
-              Calendario de mantenimiento
+              Agenda citas
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Visitas de poda, fertilización, deshierbe e inspección asignadas a la cuadrilla.

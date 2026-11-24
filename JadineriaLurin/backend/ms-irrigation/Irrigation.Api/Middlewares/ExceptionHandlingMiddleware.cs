@@ -31,6 +31,15 @@ public sealed class ExceptionHandlingMiddleware
             _logger.LogWarning(exception, "Violación de regla de negocio en {Path}", context.Request.Path);
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "DOMAIN_ERROR", exception.Message);
         }
+        catch (PumpProtectionException exception)
+        {
+            _logger.LogWarning(exception, "Protección de bomba bloqueó la operación en {Path}", context.Request.Path);
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status409Conflict,
+                exception.TipoAlerta,
+                exception.Message);
+        }
         catch (IrrigationApplicationException exception)
         {
             var statusCode = exception.InnerException is null

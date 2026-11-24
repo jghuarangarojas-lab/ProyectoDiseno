@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DndContext } from '@dnd-kit/core';
 import toast from 'react-hot-toast';
 import { AlertsSidebar } from '../components/iot/AlertsSidebar';
@@ -117,7 +117,7 @@ export default function IoTMonitoringPage() {
   const { onDeviceUpdated, onTelemetryReceived, onAlertRaised, onAlertResolved } =
     useIotWebSockets({ mode: SOCKET_MODE, joinDashboard: true });
 
-  useCallback(() => {
+  useEffect(() => {
     const unsubscribeDevice = onDeviceUpdated((device) => {
       replaceDevice(device);
     });
@@ -153,7 +153,7 @@ export default function IoTMonitoringPage() {
     pushTelemetry,
     upsertAlert,
     removeAlert,
-  ])();
+  ]);
 
   return (
     <DndContext>

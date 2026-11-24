@@ -9,9 +9,17 @@ public class InventoryDbContext : DbContext
     {
     }
 
+    // Modelo legacy (conservado para los contratos ya consumidos por POS).
     public DbSet<ProductPlant> ProductPlants => Set<ProductPlant>();
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<MermaRecord> MermaRecords => Set<MermaRecord>();
+
+    // Catálogo físico: categorías, especies, lotes, mermas e insumos.
+    public DbSet<Categoria> Categorias => Set<Categoria>();
+    public DbSet<EspecieVegetal> Especies => Set<EspecieVegetal>();
+    public DbSet<LoteCultivo> Lotes => Set<LoteCultivo>();
+    public DbSet<RegistroMerma> RegistrosMerma => Set<RegistroMerma>();
+    public DbSet<ProductoInsumo> ProductosInsumo => Set<ProductoInsumo>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

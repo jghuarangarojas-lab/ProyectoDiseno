@@ -13,17 +13,41 @@ function readJson<T>(key: string): T | null {
   }
 }
 
+/** Normaliza sesiones guardadas con el contrato legacy antes de usarlas. */
+function normalizeUser(raw: Partial<AuthUser> & { role?: AuthUser['role']; expiresAtUtc?: string }): AuthUser | null {
+  const roles = raw.roles?.length ? raw.roles : raw.role ? [raw.role] : [];
+  const expiresAt = raw.expiresAt ?? raw.expiresAtUtc;
+  const username = raw.username;
+
+  if (!username || !expiresAt || roles.length === 0) {
+    return null;
+  }
+
+  return {
+    id: raw.id ?? '',
+    username,
+    nombreCompleto: raw.nombreCompleto ?? username,
+    email: raw.email ?? '',
+    roles,
+    permisos: raw.permisos ?? [],
+    role: raw.role ?? roles[0],
+    expiresAt,
+    expiresAtUtc: expiresAt,
+  };
+}
+
 export const authStorage = {
   getToken(): string | null {
     return window.localStorage.getItem(TOKEN_KEY);
   },
 
   getUser(): AuthUser | null {
-    const user = readJson<AuthUser>(USER_KEY);
-    if (!user) return null;
+    const user = normalizeUser(readJson<Partial<AuthUser>>(USER_KEY) ?? {});
+    if (!user) {
+      return null;
+    }
 
-    // Si el JWT ya venció, se limpia la sesión huérfana.
-    if (new Date(user.expiresAtUtc).getTime() <= Date.now()) {
+    if (new Date(user.expiresAt).getTime() <= Date.now()) {
       authStorage.clear();
       return null;
     }

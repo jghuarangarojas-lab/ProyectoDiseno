@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Sustrato universal">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fed7aa"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <circle cx="200" cy="140" r="94" fill="#fff7ed" opacity=".85"/>
+  <path d="M158 92h84l18 30v92a14 14 0 0 1-14 14h-92a14 14 0 0 1-14-14v-92z" fill="#9a3412"/>
+  <path d="M158 92h84l18 30h-102z" fill="#c2410c"/>
+  <path d="M170 140h60v64h-60z" fill="#7c2d12"/>
+  <path d="M196 204c-24-10-32-32-20-48 11-14 30-12 38 0 9 14 0 38-18 48z" fill="#22c55e"/>
+  <path d="M196 204c0-20 4-34 14-46" fill="none" stroke="#166534" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="182" cy="150" r="4" fill="#44403c"/><circle cx="214" cy="160" r="5" fill="#44403c"/>
+  <text x="200" y="264" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#7c2d12">Sustrato universal</text>
+</svg>

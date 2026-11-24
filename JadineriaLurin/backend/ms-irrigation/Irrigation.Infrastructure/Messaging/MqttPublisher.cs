@@ -11,7 +11,7 @@ using MQTTnet.Protocol;
 
 namespace Irrigation.Infrastructure.Messaging;
 
-public sealed class MqttPublisher : IMqttPublisher
+public sealed class MqttPublisher : IMqttPublisher, IValveCommandPublisher
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -60,6 +60,47 @@ public sealed class MqttPublisher : IMqttPublisher
         await PublishAsync(topic, command, "comando de cancelación de riego", cancellationToken);
     }
 
+    public async Task PublishOpenAsync(ValveCommandMessage command, CancellationToken cancellationToken = default)
+    {
+        if (!_options.Enabled)
+        {
+            throw new IrrigationApplicationException(
+                "MQTT está deshabilitado; no se puede enviar el comando OPEN a la válvula.");
+        }
+
+        var topic = BuildValveTopic(command.CodigoSector);
+        var payload = new
+        {
+            ordenRiegoId = command.OrdenRiegoId,
+            codigoSector = command.CodigoSector,
+            action = "OPEN",
+            durationSeconds = command.DurationSeconds,
+            timestamp = command.TimestampUtc
+        };
+
+        await PublishAsync(topic, payload, "comando OPEN de válvula", cancellationToken);
+    }
+
+    public async Task PublishCloseAsync(ValveCommandMessage command, CancellationToken cancellationToken = default)
+    {
+        if (!_options.Enabled)
+        {
+            throw new IrrigationApplicationException(
+                "MQTT está deshabilitado; no se puede enviar el comando CLOSE a la válvula.");
+        }
+
+        var topic = BuildValveTopic(command.CodigoSector);
+        var payload = new
+        {
+            ordenRiegoId = command.OrdenRiegoId,
+            codigoSector = command.CodigoSector,
+            action = "CLOSE",
+            timestamp = command.TimestampUtc
+        };
+
+        await PublishAsync(topic, payload, "comando CLOSE de válvula", cancellationToken);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_client.IsConnected)
@@ -76,6 +117,17 @@ public sealed class MqttPublisher : IMqttPublisher
 
         _client.Dispose();
         _connectionLock.Dispose();
+    }
+
+    private string BuildValveTopic(string codigoSector)
+    {
+        if (string.IsNullOrWhiteSpace(codigoSector))
+        {
+            throw new IrrigationApplicationException("CodigoSector es obligatorio para publicar un comando de válvula.");
+        }
+
+        return _options.ValveCommandTopicTemplate
+            .Replace("{codigoSector}", codigoSector.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task PublishAsync<T>(string topic, T payload, string description, CancellationToken cancellationToken)

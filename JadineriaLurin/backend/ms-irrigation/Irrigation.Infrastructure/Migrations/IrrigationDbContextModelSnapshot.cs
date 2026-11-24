@@ -23,6 +23,51 @@ namespace Irrigation.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Irrigation.Domain.Entities.ConfiguracionBomba", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("EstadoBomba")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("estado_bomba");
+
+                    b.Property<int>("MaxDuracionContinuaSegundos")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_duracion_continua_segundos");
+
+                    b.Property<int>("MaxValvulasSimultaneas")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_valvulas_simultaneas");
+
+                    b.Property<string>("NombreBomba")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("nombre_bomba");
+
+                    b.Property<int>("TiempoEnfriamientoMinutos")
+                        .HasColumnType("integer")
+                        .HasColumnName("tiempo_enfriamiento_minutos");
+
+                    b.Property<int>("TimeoutAckSegundos")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeout_ack_segundos");
+
+                    b.Property<DateTime?>("UltimoApagado")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultimo_apagado");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pump_config");
+
+                    b.ToTable("pump_config", "irrigation");
+                });
+
             modelBuilder.Entity("Irrigation.Domain.Entities.IrrigationAction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -108,6 +153,156 @@ namespace Irrigation.Infrastructure.Migrations
                         .HasDatabaseName("ix_irrigation_actions_device_id_status");
 
                     b.ToTable("irrigation_actions", "irrigation");
+                });
+
+            modelBuilder.Entity("Irrigation.Domain.Entities.OrdenRiego", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AckAperturaRecibido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ack_apertura_recibido");
+
+                    b.Property<bool>("AckCierreRecibido")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ack_cierre_recibido");
+
+                    b.Property<string>("CodigoSector")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("codigo_sector");
+
+                    b.Property<int>("DuracionSolicitadaSegundos")
+                        .HasColumnType("integer")
+                        .HasColumnName("duracion_solicitada_segundos");
+
+                    b.Property<string>("EstadoOrden")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("estado_orden");
+
+                    b.Property<DateTime?>("FechaFinReal")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_fin_real");
+
+                    b.Property<DateTime?>("FechaInicioReal")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_inicio_real");
+
+                    b.Property<DateTime>("FechaSolicitud")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_solicitud");
+
+                    b.Property<decimal?>("HumedadInicial")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("humedad_inicial");
+
+                    b.Property<string>("MotivoCancelacion")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("motivo_cancelacion");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("origen");
+
+                    b.Property<Guid>("SectorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sector_id");
+
+                    b.Property<bool>("SolicitudCierreEnviada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("solicitud_cierre_enviada");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ordenes_riego");
+
+                    b.HasIndex("EstadoOrden")
+                        .HasDatabaseName("ix_ordenes_riego_estado");
+
+                    b.HasIndex("FechaSolicitud")
+                        .HasDatabaseName("ix_ordenes_riego_fecha_solicitud");
+
+                    b.HasIndex("SectorId")
+                        .HasDatabaseName("ix_ordenes_riego_sector_id");
+
+                    b.ToTable("ordenes_riego", "irrigation");
+                });
+
+            modelBuilder.Entity("Irrigation.Domain.Entities.SectorRiego", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodigoSector")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("codigo_sector");
+
+                    b.Property<int>("DuracionDefectoSegundos")
+                        .HasColumnType("integer")
+                        .HasColumnName("duracion_defecto_segundos");
+
+                    b.Property<int>("DuracionSolicitadaActualSegundos")
+                        .HasColumnType("integer")
+                        .HasColumnName("duracion_solicitada_actual_segundos");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateTime?>("FechaFinProgramadaActual")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_fin_programada_actual");
+
+                    b.Property<DateTime?>("FechaInicioRiegoActual")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_inicio_riego_actual");
+
+                    b.Property<string>("NombreSector")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("nombre_sector");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sectores_riego");
+
+                    b.HasIndex("CodigoSector")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sectores_riego_codigo");
+
+                    b.HasIndex("Estado")
+                        .HasDatabaseName("ix_sectores_riego_estado");
+
+                    b.ToTable("sectores_riego", "irrigation");
+                });
+
+            modelBuilder.Entity("Irrigation.Domain.Entities.OrdenRiego", b =>
+                {
+                    b.HasOne("Irrigation.Domain.Entities.SectorRiego", null)
+                        .WithMany()
+                        .HasForeignKey("SectorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ordenes_riego_sector");
                 });
 #pragma warning restore 612, 618
         }

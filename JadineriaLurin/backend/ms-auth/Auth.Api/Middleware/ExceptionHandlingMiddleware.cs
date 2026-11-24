@@ -21,6 +21,21 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (ForbiddenException ex)
+        {
+            _logger.LogWarning(ex, "Acceso prohibido");
+            await WriteResponseAsync(context, HttpStatusCode.Forbidden, ex.Message);
+        }
+        catch (ConflictException ex)
+        {
+            _logger.LogWarning(ex, "Conflicto de negocio");
+            await WriteResponseAsync(context, HttpStatusCode.Conflict, ex.Message);
+        }
+        catch (NotFoundException ex)
+        {
+            _logger.LogWarning(ex, "Recurso no encontrado");
+            await WriteResponseAsync(context, HttpStatusCode.NotFound, ex.Message);
+        }
         catch (DomainException ex)
         {
             _logger.LogWarning(ex, "Violación de regla de negocio");
@@ -40,6 +55,11 @@ public class ExceptionHandlingMiddleware
 
     private static async Task WriteResponseAsync(HttpContext context, HttpStatusCode statusCode, string message)
     {
+        if (context.Response.HasStarted)
+        {
+            return;
+        }
+
         context.Response.StatusCode = (int)statusCode;
         context.Response.ContentType = "application/json";
 

@@ -14,7 +14,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddSingleton<IIrrigationStateNotifier, IrrigationHubNotifier>();
+builder.Services.AddSingleton<IrrigationHubNotifier>();
+builder.Services.AddSingleton<IIrrigationStateNotifier>(provider =>
+    provider.GetRequiredService<IrrigationHubNotifier>());
+builder.Services.AddSingleton<IIrrigationRealtimeNotifier>(provider =>
+    provider.GetRequiredService<IrrigationHubNotifier>());
 builder.Services.AddSignalR();
 builder.Services.AddControllers();
 

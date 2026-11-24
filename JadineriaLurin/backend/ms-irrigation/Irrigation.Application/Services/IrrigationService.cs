@@ -17,6 +17,8 @@ public sealed class IrrigationService : IIrrigationService
 {
     private const int DefaultListLimit = 20;
     private const int MaxListLimit = 100;
+    private const int DeviceIdMaxLength = 64;
+    private const int DefaultAutomaticDurationSeconds = 15;
 
     private readonly IIrrigationRepository _repository;
     private readonly IMqttPublisher _mqttPublisher;
@@ -92,6 +94,29 @@ public sealed class IrrigationService : IIrrigationService
 
         await NotifyAsync(action, cancellationToken);
         return IrrigationActionDto.From(action);
+    }
+
+    public async Task<IrrigationActionDto> StartAutomaticAsync(AutomaticIrrigationOrderDto dto, CancellationToken cancellationToken = default)
+    {
+        var codigoSector = dto.CodigoSector?.Trim() ?? string.Empty;
+        var deviceId = BuildAutomaticDeviceId(codigoSector);
+
+        _logger.LogInformation(
+            "Orden de riego automática para el sector {CodigoSector} ({SectorId}): humedad {HumedadDetectada}%, lecturas consecutivas {LecturasConsecutivas}",
+            codigoSector,
+            dto.SectorId,
+            dto.HumedadDetectada,
+            dto.LecturasConsecutivas);
+
+        var startDto = new StartIrrigationDto
+        {
+            DeviceId = deviceId,
+            SectorArea = codigoSector,
+            TriggerType = "AUTOMATIC",
+            RequestedDurationSeconds = dto.RequestedDurationSeconds ?? DefaultAutomaticDurationSeconds
+        };
+
+        return await StartAsync(startDto, cancellationToken);
     }
 
     public async Task<IrrigationActionDto> CancelAsync(Guid irrigationActionId, CancelIrrigationDto dto, CancellationToken cancellationToken = default)
@@ -243,6 +268,26 @@ public sealed class IrrigationService : IIrrigationService
         {
             _logger.LogError(exception, "No se pudo notificar el cambio de estado de la acción {ActionId}", action.Id);
         }
+    }
+
+    private static string BuildAutomaticDeviceId(string codigoSector)
+    {
+        if (string.IsNullOrWhiteSpace(codigoSector))
+        {
+            throw new IrrigationApplicationException("CodigoSector es obligatorio para una orden de riego automática.");
+        }
+
+        var deviceId = codigoSector.StartsWith("SEC-", StringComparison.OrdinalIgnoreCase)
+            ? codigoSector
+            : $"SEC-{codigoSector}";
+
+        if (deviceId.Length > DeviceIdMaxLength)
+        {
+            throw new IrrigationApplicationException(
+                $"El DeviceId generado para el sector '{codigoSector}' excede los {DeviceIdMaxLength} caracteres.");
+        }
+
+        return deviceId;
     }
 
     private static TriggerType ParseTriggerType(string? value)

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Fertilizante orgánico">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dcfce7"/><stop offset="100%" stop-color="#a7f3d0"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <circle cx="200" cy="140" r="92" fill="#ecfdf5" opacity=".85"/>
+  <path d="M170 70h60l22 26v128a12 12 0 0 1-12 12h-80a12 12 0 0 1-12-12V96z" fill="#b45309"/>
+  <path d="M170 70h60l22 26h-82z" fill="#d97706"/>
+  <rect x="166" y="112" width="68" height="74" rx="6" fill="#fef3c7"/>
+  <path d="M200 176c-26-14-30-40-14-55 14-13 34-8 40 6 7 17-4 39-26 49z" fill="#16a34a"/>
+  <path d="M200 176c2-22 10-38 26-49" fill="none" stroke="#15803d" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="182" cy="128" r="6" fill="#65a30d"/><circle cx="214" cy="136" r="5" fill="#65a30d"/>
+  <text x="200" y="260" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#166534">Fertilizante orgánico</text>
+</svg>

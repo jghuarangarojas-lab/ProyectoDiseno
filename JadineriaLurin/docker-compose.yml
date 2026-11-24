@@ -50,7 +50,7 @@ services:
       - "5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/00-init-databases.sql:ro
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/00-init-databases.sql:ro,Z
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
       interval: 10s
@@ -75,7 +75,7 @@ services:
       BACKUP_DATABASE: ${POSTGRES_BACKUP_DB:-lurin_smart_backup}
       SYNC_INTERVAL_SECONDS: ${DB_SYNC_INTERVAL_SECONDS:-300}
     volumes:
-      - ./docker/postgres/sync-backup.sh:/usr/local/bin/sync-backup.sh:ro
+      - ./docker/postgres/sync-backup.sh:/usr/local/bin/sync-backup.sh:ro,Z
     entrypoint: ["/bin/sh", "/usr/local/bin/sync-backup.sh"]
     depends_on:
       postgres:
@@ -91,7 +91,7 @@ services:
     expose:
       - "1883"
     volumes:
-      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,Z
       - mosquitto_data:/mosquitto/data
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
@@ -120,6 +120,12 @@ services:
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8001"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8001' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -190,6 +196,8 @@ services:
       Mqtt__Enabled: "true"
       Mqtt__BrokerHost: mosquitto
       Mqtt__BrokerPort: "1883"
+      Mqtt__ValveCommandTopicTemplate: "vivero/valvulas/{codigoSector}/cmd"
+      Mqtt__ValveAckTopicFilter: "vivero/valvulas/+/ack"
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8004"
@@ -275,8 +283,11 @@ services:
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Cors__AllowedOrigins__0: http://localhost:3000
+      CommercialApi__BaseUrl: http://ms-commercial:8005/
     expose:
       - "8007"
+    # No se añade depends_on ms-commercial: ms-commercial ya depende de ms-delivery
+    # y eso crearía un ciclo en Docker Compose. El cliente HTTP es tolerante a fallos.
     depends_on:
       postgres:
         condition: service_healthy
@@ -295,13 +306,21 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:5000
-      Cors__AllowedOrigins__0: http://localhost:3000
-      Cors__AllowedOrigins__1: http://localhost:5173
+      # Orígenes CORS permitidos (CSV). Soporta credenciales para SignalR/WebSockets.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN_0:-http://localhost:3000}
+      Cors__AllowedOrigins__1: ${CORS_ALLOWED_ORIGIN_1:-http://localhost:5173}
     ports:
       - "5000:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5000/health/live >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       ms-auth:
-        condition: service_started
+        condition: service_healthy
       ms-inventory:
         condition: service_started
       ms-iot:

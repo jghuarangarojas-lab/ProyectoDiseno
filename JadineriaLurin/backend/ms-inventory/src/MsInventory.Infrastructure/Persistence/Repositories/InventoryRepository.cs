@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MsInventory.Domain.Abstractions;
 using MsInventory.Domain.Entities;
@@ -32,17 +34,27 @@ public sealed class InventoryRepository : IInventoryRepository
     {
         var query = _dbContext.ProductPlants.AsNoTracking();
 
-        if (!string.IsNullOrEmpty(name))
-            query = query.Where(p => EF.Functions.ILike(p.CommonName, $"%{EscapeLikeParameter(name)}%"));
-
         if (!string.IsNullOrEmpty(category))
             query = query.Where(p => EF.Functions.ILike(p.Category, $"%{EscapeLikeParameter(category)}%"));
 
-        return await query
+        var candidatos = await query
             .OrderBy(p => p.CommonName)
-            .Skip(skip)
-            .Take(take)
             .ToListAsync(cancellationToken);
+
+        // El filtro de texto se aplica en memoria para poder normalizar acentos,
+        // ñ y buscar también por SKU (ILIKE de PostgreSQL es sensible a acentos
+        // y antes solo miraba CommonName, por eso "V001" no devolvía nada).
+        if (!string.IsNullOrEmpty(name))
+        {
+            var termino = NormalizeForSearch(name);
+            candidatos = candidatos
+                .Where(p =>
+                    NormalizeForSearch(p.CommonName).Contains(termino, StringComparison.Ordinal) ||
+                    NormalizeForSearch(p.Sku).Contains(termino, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        return candidatos.Skip(skip).Take(take).ToList();
     }
 
     public async Task<IReadOnlyList<ProductPlant>> GetBelowMinimumAsync(CancellationToken cancellationToken = default) =>
@@ -93,4 +105,14 @@ public sealed class InventoryRepository : IInventoryRepository
 
     private static string EscapeLikeParameter(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    /// <summary>Quita acentos y ñ, y pasa a minúsculas para búsquedas tolerantes.</summary>
+    private static string NormalizeForSearch(string value) =>
+        new string(value
+            .Normalize(NormalizationForm.FormD)
+            .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
+            .ToArray())
+            .Replace('ñ', 'n')
+            .Replace('Ñ', 'N')
+            .ToLowerInvariant();
 }

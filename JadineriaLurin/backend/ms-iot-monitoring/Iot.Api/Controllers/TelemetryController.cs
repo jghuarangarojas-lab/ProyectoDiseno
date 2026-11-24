@@ -1,6 +1,7 @@
 using Iot.Application.DTOs.Requests;
 using Iot.Application.DTOs.Responses;
 using Iot.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Iot.Api.Controllers;
@@ -11,10 +12,35 @@ namespace Iot.Api.Controllers;
 public class TelemetryController : ControllerBase
 {
     private readonly ITelemetryService _telemetryService;
+    private readonly IIotMonitoringService _monitoringService;
 
-    public TelemetryController(ITelemetryService telemetryService)
+    public TelemetryController(ITelemetryService telemetryService, IIotMonitoringService monitoringService)
     {
         _telemetryService = telemetryService;
+        _monitoringService = monitoringService;
+    }
+
+    [Authorize]
+    [HttpGet("history")]
+    [ProducesResponseType(typeof(IReadOnlyCollection<LecturaTelemetricaDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetHistory(
+        [FromQuery] Guid? sectorId,
+        [FromQuery] DateTime? desde,
+        [FromQuery] DateTime? hasta,
+        [FromQuery] int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var history = await _monitoringService.GetHistoryAsync(sectorId, desde, hasta, limit, cancellationToken);
+        return Ok(history);
+    }
+
+    [Authorize]
+    [HttpGet("latest-by-sector")]
+    [ProducesResponseType(typeof(IReadOnlyCollection<SectorTelemetrySummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetLatestBySector(CancellationToken cancellationToken)
+    {
+        var summaries = await _monitoringService.GetLatestBySectorAsync(cancellationToken);
+        return Ok(summaries);
     }
 
     [HttpPost]

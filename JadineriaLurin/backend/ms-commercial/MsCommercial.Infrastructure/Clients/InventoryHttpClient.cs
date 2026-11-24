@@ -19,9 +19,11 @@ public sealed class InventoryHttpClient : IInventoryClient
     private readonly HttpClient _httpClient;
     private readonly ILogger<InventoryHttpClient> _logger;
 
-    public InventoryHttpClient(HttpClient httpClient, ILogger<InventoryHttpClient> logger)
+    public InventoryHttpClient(
+        IHttpClientFactory httpClientFactory,
+        ILogger<InventoryHttpClient> logger)
     {
-        _httpClient = httpClient;
+        _httpClient = httpClientFactory.CreateClient(HttpClientName);
         _logger = logger;
     }
 

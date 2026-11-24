@@ -109,6 +109,120 @@ public sealed class DeliveryRepository : IDeliveryRepository
             .ToListAsync(cancellationToken);
     }
 
+    // ---------- Flota, rutas y última milla ----------
+
+    public Task<Vehiculo?> GetVehiculoByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        _dbContext.Vehiculos.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
+
+    public Task<Vehiculo?> GetVehiculoByPlacaAsync(string placa, CancellationToken cancellationToken = default) =>
+        _dbContext.Vehiculos.FirstOrDefaultAsync(
+            v => v.Placa.ToUpper() == placa.ToUpper(), cancellationToken);
+
+    public async Task<IReadOnlyList<Vehiculo>> GetVehiculosAsync(
+        bool? soloDisponibles = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Vehiculos.AsNoTracking().AsQueryable();
+
+        if (soloDisponibles == true)
+            query = query.Where(v => v.Activo && v.Estado == EstadoVehiculo.Disponible);
+
+        return await query.OrderBy(v => v.Placa).ToListAsync(cancellationToken);
+    }
+
+    public Task AddVehiculoAsync(Vehiculo vehiculo, CancellationToken cancellationToken = default) =>
+        _dbContext.Vehiculos.AddAsync(vehiculo, cancellationToken).AsTask();
+
+    public async Task<RutaDespacho?> GetRutaByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await _dbContext.RutasDespacho
+            .Include(r => r.Vehiculo)
+            .Include(r => r.Ordenes)
+                .ThenInclude(o => o.PruebaEntrega)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<RutaDespacho>> GetRutasAsync(
+        DateOnly? fecha = null,
+        Guid? repartidorId = null,
+        EstadoRuta? estado = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.RutasDespacho
+            .AsNoTracking()
+            .Include(r => r.Vehiculo)
+            .Include(r => r.Ordenes)
+            .AsQueryable();
+
+        if (fecha.HasValue)
+            query = query.Where(r => r.FechaDespacho == fecha.Value);
+
+        if (repartidorId.HasValue)
+            query = query.Where(r => r.RepartidorId == repartidorId.Value);
+
+        if (estado.HasValue)
+            query = query.Where(r => r.EstadoRuta == estado.Value);
+
+        return await query
+            .OrderBy(r => r.FechaDespacho)
+            .ThenBy(r => r.CodigoRuta)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task AddRutaAsync(RutaDespacho ruta, CancellationToken cancellationToken = default) =>
+        _dbContext.RutasDespacho.AddAsync(ruta, cancellationToken).AsTask();
+
+    public async Task<OrdenDespacho?> GetOrdenDespachoByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await _dbContext.OrdenesDespacho
+            .Include(o => o.PruebaEntrega)
+            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    public Task<OrdenDespacho?> GetOrdenDespachoByVentaIdAsync(Guid ventaId, CancellationToken cancellationToken = default) =>
+        _dbContext.OrdenesDespacho.FirstOrDefaultAsync(o => o.VentaId == ventaId, cancellationToken);
+
+    public async Task<IReadOnlyList<OrdenDespacho>> GetOrdenesPendientesAsync(
+        string? distrito = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.OrdenesDespacho
+            .AsNoTracking()
+            .Where(o => o.Estado == EstadoOrdenDespacho.PendienteConsolidacion);
+
+        if (!string.IsNullOrWhiteSpace(distrito))
+            query = query.Where(o => o.Distrito.ToLower() == distrito.Trim().ToLower());
+
+        return await query
+            .OrderBy(o => o.Distrito)
+            .ThenBy(o => o.ClienteNombre)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<OrdenDespacho>> GetOrdenesByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+            return Array.Empty<OrdenDespacho>();
+
+        return await _dbContext.OrdenesDespacho
+            .Where(o => ids.Contains(o.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<OrdenDespacho>> GetOrdenesByRutaIdAsync(
+        Guid rutaId,
+        CancellationToken cancellationToken = default) =>
+        await _dbContext.OrdenesDespacho
+            .Include(o => o.PruebaEntrega)
+            .Where(o => o.RutaDespachoId == rutaId)
+            .OrderBy(o => o.OrdenSecuencia)
+            .ToListAsync(cancellationToken);
+
+    public Task AddOrdenDespachoAsync(OrdenDespacho orden, CancellationToken cancellationToken = default) =>
+        _dbContext.OrdenesDespacho.AddAsync(orden, cancellationToken).AsTask();
+
+    public Task AddPruebaEntregaAsync(PruebaEntrega prueba, CancellationToken cancellationToken = default) =>
+        _dbContext.PruebasEntrega.AddAsync(prueba, cancellationToken).AsTask();
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -117,7 +231,9 @@ public sealed class DeliveryRepository : IDeliveryRepository
         Guid? driverId,
         DateOnly? deliveryDate)
     {
-        var query = _dbContext.DeliveryOrders.AsQueryable();
+        // El DTO de listado muestra el nombre del repartidor; sin este Include
+        // todas las órdenes aparecen como "Sin asignar" en el Dashboard.
+        var query = _dbContext.DeliveryOrders.Include(o => o.Driver).AsQueryable();
 
         if (status.HasValue)
             query = query.Where(o => o.Status == status.Value);

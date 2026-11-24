@@ -72,4 +72,8 @@ public class ServicioCatalogo
     public void Activar() => Activo = true;
 
     public void Desactivar() => Activo = false;
+
+    /// <summary>Actualiza la imagen representativa del servicio (repara URLs rotas).</summary>
+    public void ActualizarImagen(string? imagenUrl) =>
+        ImagenUrl = string.IsNullOrWhiteSpace(imagenUrl) ? null : imagenUrl.Trim();
 }

@@ -8,8 +8,6 @@ import { ViveroLogo } from '../../components/layout/ViveroLogo';
 import { useAuth } from '../../contexts/AuthContext';
 import { DEFAULT_PATH_BY_ROLE } from '../../constants/menu';
 
-const USERNAME_PATTERN = /^[a-zA-Z]+@JL(admin|botanist|gardener|cashier|warehouse|delivery)$/i;
-
 interface LocationState {
   from?: { pathname?: string };
 }
@@ -36,22 +34,20 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    if (!USERNAME_PATTERN.test(trimmedUsername)) {
-      setError('Formato de usuario inválido. Ejemplo: jhuaranga@JLadmin');
-      return;
-    }
-
     setIsLoading(true);
 
     try {
-      const user = await login({ username: trimmedUsername, password });
+      const user = await login({ usernameOrEmail: trimmedUsername, password });
       const state = location.state as LocationState | null;
       const target = state?.from?.pathname ?? DEFAULT_PATH_BY_ROLE[user.role] ?? '/pos';
-      toast.success(`Bienvenido, ${user.username}`);
+      toast.success(`Bienvenido, ${user.nombreCompleto || user.username}`);
       navigate(target, { replace: true });
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 401) {
         setError('Usuario o contraseña incorrectos.');
+      } else if (isAxiosError(err) && err.response?.status === 403) {
+        const detail = (err.response.data as { error?: string } | undefined)?.error;
+        setError(detail ?? 'La cuenta no está disponible. Contacta con el administrador.');
       } else if (isAxiosError(err) && !err.response) {
         setError('No se pudo conectar con el servicio de autenticación. Verifica que ms-auth esté disponible.');
       } else {
@@ -96,7 +92,7 @@ export const LoginPage: React.FC = () => {
                 type="text"
                 autoComplete="username"
                 autoFocus
-                placeholder="jhuaranga@JLadmin"
+                placeholder="admin o admin@jardinerialurin.pe"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-200"

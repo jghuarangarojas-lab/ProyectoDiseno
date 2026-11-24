@@ -15,15 +15,15 @@ interface ProtectedRouteProps {
  * los roles indicados. Si no hay sesión, redirige al Login preservando el destino.
  */
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, roles }) => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, hasRole } = useAuth();
   const location = useLocation();
 
   if (!isAuthenticated || !user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (roles && roles.length > 0 && !roles.includes(user.role)) {
-    return <Navigate to={DEFAULT_PATH_BY_ROLE[user.role]} replace />;
+  if (roles && roles.length > 0 && !hasRole(...roles)) {
+    return <Navigate to={DEFAULT_PATH_BY_ROLE[user.role] ?? '/pos'} replace />;
   }
 
   return <>{children}</>;

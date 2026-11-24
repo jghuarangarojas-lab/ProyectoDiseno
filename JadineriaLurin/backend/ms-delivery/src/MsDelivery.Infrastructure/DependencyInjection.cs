@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MsDelivery.Application.Abstractions;
 using MsDelivery.Domain.Abstractions;
+using MsDelivery.Infrastructure.Clients;
+using MsDelivery.Infrastructure.Pdf;
 using MsDelivery.Infrastructure.Persistence;
 using MsDelivery.Infrastructure.Persistence.Repositories;
 using MsDelivery.Infrastructure.Storage;
@@ -32,12 +34,30 @@ public static class DependencyInjection
 
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddScoped<IWhatsAppNotificationService, WhatsAppNotificationService>();
+        services.AddSingleton<IPodPdfGenerator, QuestPdfPodGenerator>();
 
         services.AddHttpClient(MetaWhatsAppClient.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);
         });
         services.AddScoped<IWhatsAppClient, MetaWhatsAppClient>();
+
+        var commercialBaseUrl = configuration["CommercialApi:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(commercialBaseUrl))
+            commercialBaseUrl = "http://ms-commercial:8005/";
+        if (!commercialBaseUrl.EndsWith('/'))
+            commercialBaseUrl += "/";
+
+        services.AddSingleton<ServiceJwtTokenProvider>();
+
+        services.AddHttpClient<ICommercialClient, CommercialHttpClient>(
+            CommercialHttpClient.HttpClientName,
+            client =>
+            {
+                client.BaseAddress = new Uri(commercialBaseUrl, UriKind.Absolute);
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
 
         return services;
     }

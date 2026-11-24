@@ -1,40 +1,56 @@
 using System.Text.RegularExpressions;
 using Auth.Domain.Common;
+using Auth.Domain.Enums;
 using Auth.Domain.Exceptions;
 
 namespace Auth.Domain.Entities;
 
 public class User : BaseEntity
 {
-    // Formato requerido: inicial del nombre + apellido + "@JL" + ROL
-    // Ejemplo: jzapata@JLGARDENER (se acepta cualquier combinación de mayúsculas/minúsculas)
-    private static readonly Regex UsernameRegex = new(
-        @"^[a-z]+@JL(ADMIN|BOTANIST|GARDENER|CASHIER|WAREHOUSE|DELIVERY)$",
+    public const int MaximoIntentosFallidos = 5;
+
+    // Formato legacy: inicial del nombre + apellido + "@JL" + ROL.
+    private static readonly Regex LegacyUsernameRegex = new(
+        @"^[a-z]+@JL(ADMIN|CASHIER|BOTANIST|GARDENER|DRIVER|WAREHOUSE|DELIVERY)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // Formato simple admitido para los usuarios de prueba del contrato actual.
+    private static readonly Regex SimpleUsernameRegex = new(
+        @"^[a-zA-Z0-9._-]{3,60}$",
+        RegexOptions.Compiled);
 
     public string Username { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
+    public string NombreCompleto { get; private set; } = string.Empty;
+    public string? Telefono { get; private set; }
+
+    public UsuarioEstado Estado { get; private set; } = UsuarioEstado.Activo;
+
+    /// <summary>Se mantiene por compatibilidad con el esquema inicial y consumidores legacy.</summary>
     public bool IsActive { get; private set; }
+
     public int FailedAttempts { get; private set; }
+    public DateTime? FechaBloqueo { get; private set; }
+
+    /// <summary>Alias semántico de FailedAttempts requerido por el contrato de dominio.</summary>
+    public int IntentosFallidos => FailedAttempts;
 
     public int RoleId { get; private set; }
     public Role Role { get; private set; } = null!;
 
     public ICollection<LoginHistory> LoginHistories { get; private set; } = new List<LoginHistory>();
     public ICollection<PasswordRecoveryToken> PasswordRecoveryTokens { get; private set; } = new List<PasswordRecoveryToken>();
+    public ICollection<UsuarioRol> UsuarioRoles { get; private set; } = new List<UsuarioRol>();
+    public ICollection<SesionAuditoria> SesionesAuditoria { get; private set; } = new List<SesionAuditoria>();
 
     private User()
     {
     }
 
-    /// <summary>
-    /// Forma canónica: nombre/apellido en minúsculas, "@JL" + ROL en mayúsculas.
-    /// Ejemplo: JHuaranga@JLadmin -> jhuaranga@JLADMIN
-    /// </summary>
     public static string NormalizeUsername(string username)
     {
-        var normalized = username.Trim();
+        var normalized = (username ?? string.Empty).Trim();
         var separatorIndex = normalized.IndexOf("@JL", StringComparison.OrdinalIgnoreCase);
 
         if (separatorIndex < 0)
@@ -48,14 +64,22 @@ public class User : BaseEntity
             normalized[(separatorIndex + 3)..].ToUpperInvariant());
     }
 
-    public static User Create(string username, string passwordHash, string email, string roleName)
-    {
-        var normalizedUsername = username?.Trim() ?? string.Empty;
+    private static bool IsLegacyUsername(string username) => LegacyUsernameRegex.IsMatch(username);
 
-        if (string.IsNullOrWhiteSpace(normalizedUsername) || !UsernameRegex.IsMatch(normalizedUsername))
+    public static User Create(
+        string username,
+        string passwordHash,
+        string email,
+        string roleName,
+        string? nombreCompleto = null,
+        string? telefono = null)
+    {
+        var normalizedUsername = (username ?? string.Empty).Trim();
+
+        if (!IsLegacyUsername(normalizedUsername) && !SimpleUsernameRegex.IsMatch(normalizedUsername))
         {
             throw new DomainException(
-                $"El username '{username}' no cumple el formato requerido (inicial + apellido + @JL + ROL). Ejemplo: jzapata@JLGARDENER.");
+                $"El username '{username}' no es válido. Usa un alias alfanumérico o el formato inicial@JLROL.");
         }
 
         if (string.IsNullOrWhiteSpace(roleName) || !Role.Names.All.Contains(roleName))
@@ -63,7 +87,8 @@ public class User : BaseEntity
             throw new DomainException($"El rol '{roleName}' no es válido.");
         }
 
-        if (!normalizedUsername.EndsWith($"@JL{roleName}", StringComparison.OrdinalIgnoreCase))
+        if (IsLegacyUsername(normalizedUsername)
+            && !normalizedUsername.EndsWith($"@JL{roleName}", StringComparison.OrdinalIgnoreCase))
         {
             throw new DomainException("El rol embebido en el username no coincide con el rol asignado.");
         }
@@ -83,9 +108,25 @@ public class User : BaseEntity
             Username = NormalizeUsername(normalizedUsername),
             PasswordHash = passwordHash,
             Email = email.Trim().ToLowerInvariant(),
+            NombreCompleto = string.IsNullOrWhiteSpace(nombreCompleto) ? normalizedUsername : nombreCompleto.Trim(),
+            Telefono = string.IsNullOrWhiteSpace(telefono) ? null : telefono.Trim(),
+            Estado = UsuarioEstado.Activo,
             IsActive = true,
-            FailedAttempts = 0
+            FailedAttempts = 0,
+            FechaBloqueo = null
         };
+    }
+
+    /// <summary>Actualiza la referencia legacy sin validar el sufijo del username.</summary>
+    public void SetLegacyRole(Role role)
+    {
+        if (role is null)
+        {
+            throw new DomainException("El rol es obligatorio.");
+        }
+
+        Role = role;
+        RoleId = role.Id;
     }
 
     public void AssignRole(Role role)
@@ -95,23 +136,49 @@ public class User : BaseEntity
             throw new DomainException("El rol es obligatorio.");
         }
 
-        var separatorIndex = Username.IndexOf("@JL", StringComparison.OrdinalIgnoreCase);
-        var embeddedRole = separatorIndex >= 0
-            ? Username[(separatorIndex + 3)..]
-            : string.Empty;
-
-        if (!string.Equals(embeddedRole, role.Name, StringComparison.OrdinalIgnoreCase))
+        if (IsLegacyUsername(Username))
         {
-            throw new DomainException("El rol embebido en el username no coincide con el rol asignado.");
+            var separatorIndex = Username.IndexOf("@JL", StringComparison.OrdinalIgnoreCase);
+            var embeddedRole = separatorIndex >= 0 ? Username[(separatorIndex + 3)..] : string.Empty;
+
+            if (!string.Equals(embeddedRole, role.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DomainException("El rol embebido en el username no coincide con el rol asignado.");
+            }
         }
 
         Role = role;
         RoleId = role.Id;
     }
 
-    public void IncrementFailedAttempts() => FailedAttempts++;
+    public void RegistrarIntentoFallido()
+    {
+        FailedAttempts++;
 
-    public void ResetFailedAttempts() => FailedAttempts = 0;
+        if (FailedAttempts >= MaximoIntentosFallidos)
+        {
+            Estado = UsuarioEstado.Bloqueado;
+            IsActive = false;
+            FechaBloqueo = DateTime.UtcNow;
+        }
+    }
+
+    public void RestablecerIntentos()
+    {
+        FailedAttempts = 0;
+    }
+
+    public void DesbloquearUsuario()
+    {
+        Estado = UsuarioEstado.Activo;
+        IsActive = true;
+        FechaBloqueo = null;
+        FailedAttempts = 0;
+    }
+
+    public void IncrementFailedAttempts() => RegistrarIntentoFallido();
+
+    public void ResetFailedAttempts() => RestablecerIntentos();
 
     public void ChangePassword(string passwordHash)
     {
@@ -123,7 +190,49 @@ public class User : BaseEntity
         PasswordHash = passwordHash;
     }
 
-    public void Deactivate() => IsActive = false;
+    public void Deactivate()
+    {
+        Estado = UsuarioEstado.Inactivo;
+        IsActive = false;
+    }
 
-    public void Activate() => IsActive = true;
+    public void Activate() => DesbloquearUsuario();
+
+    public void UpdateProfile(string nombreCompleto, string? telefono, string email)
+    {
+        if (string.IsNullOrWhiteSpace(nombreCompleto))
+        {
+            throw new DomainException("El nombre completo es obligatorio.");
+        }
+
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+        {
+            throw new DomainException($"El correo '{email}' no es válido.");
+        }
+
+        NombreCompleto = nombreCompleto.Trim();
+        Telefono = string.IsNullOrWhiteSpace(telefono) ? null : telefono.Trim();
+        Email = email.Trim().ToLowerInvariant();
+    }
+
+    public void SetEstado(UsuarioEstado estado)
+    {
+        switch (estado)
+        {
+            case UsuarioEstado.Activo:
+                DesbloquearUsuario();
+                break;
+            case UsuarioEstado.Inactivo:
+                Estado = UsuarioEstado.Inactivo;
+                IsActive = false;
+                break;
+            case UsuarioEstado.Bloqueado:
+                Estado = UsuarioEstado.Bloqueado;
+                IsActive = false;
+                FechaBloqueo ??= DateTime.UtcNow;
+                break;
+            default:
+                throw new DomainException($"El estado '{estado}' no es válido.");
+        }
+    }
 }

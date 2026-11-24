@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { DeliveryOrder, Driver } from '../types/logistics';
 import { logisticsService, toDeliveryUserMessage } from '../services/logistics.service';
 import { DeliveryPODModal } from '../components/logistics/DeliveryPODModal';
 import { FailureReportModal } from '../components/logistics/FailureReportModal';
+import { ArrowLeftIcon } from '../components/icons';
 
 const DRIVER_STORAGE_KEY = 'lurin.delivery.driverId';
 
@@ -21,6 +23,8 @@ const buildNavUrl = (order: DeliveryOrder): string => {
 };
 
 export const DriverMobileApp: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [driverId, setDriverId] = useState<string | null>(
     () => localStorage.getItem(DRIVER_STORAGE_KEY),
   );
@@ -68,6 +72,15 @@ export const DriverMobileApp: React.FC = () => {
     setOrders([]);
   };
 
+  const handleGoBack = () => {
+    const previousPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    if (previousPath && previousPath !== location.pathname) {
+      navigate(-1);
+      return;
+    }
+    navigate('/logistics/driver/route');
+  };
+
   const openNav = (order: DeliveryOrder) => {
     window.open(buildNavUrl(order), '_blank');
   };
@@ -110,6 +123,13 @@ export const DriverMobileApp: React.FC = () => {
   if (!driverId) {
     return (
       <div className="flex min-h-screen flex-col bg-slate-900 px-4 py-8 text-white">
+        <button
+          onClick={handleGoBack}
+          className="mb-4 flex w-fit items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-slate-200 ring-1 ring-slate-600 active:bg-slate-800"
+        >
+          <ArrowLeftIcon className="h-4 w-4" />
+          Volver
+        </button>
         <h1 className="text-2xl font-bold">Jardinería Lurín</h1>
         <p className="mt-1 text-slate-300">Selecciona tu usuario de repartidor para comenzar</p>
         <div className="mt-6 flex-1 space-y-3">
@@ -134,10 +154,20 @@ export const DriverMobileApp: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-900 text-white">
       <div className="sticky top-0 z-10 border-b border-slate-700 bg-slate-900/95 backdrop-blur">
-        <div className="flex items-center justify-between px-4 py-4">
-          <div>
-            <h1 className="text-xl font-bold">Mis Entregas</h1>
-            <p className="text-sm text-slate-300">Repartidor: {currentDriver?.name ?? '...'}</p>
+        <div className="flex items-center justify-between gap-3 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleGoBack}
+              aria-label="Volver a la página anterior"
+              className="flex items-center gap-1 rounded-md px-2 py-2 text-sm font-medium text-slate-300 ring-1 ring-slate-600 active:bg-slate-800"
+            >
+              <ArrowLeftIcon className="h-4 w-4" />
+              Volver
+            </button>
+            <div>
+              <h1 className="text-xl font-bold">Mis Entregas</h1>
+              <p className="text-sm text-slate-300">Repartidor: {currentDriver?.name ?? '...'}</p>
+            </div>
           </div>
           <button
             onClick={signOut}

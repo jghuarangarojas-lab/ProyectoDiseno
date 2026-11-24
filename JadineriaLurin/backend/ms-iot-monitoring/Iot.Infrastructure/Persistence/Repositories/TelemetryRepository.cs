@@ -31,6 +31,32 @@ public sealed class TelemetryRepository : ITelemetryRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TelemetryRecord>> GetBySectorAsync(
+        Guid sectorId,
+        DateTime? desde,
+        DateTime? hasta,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.TelemetryRecords
+            .Where(record => record.SectorId == sectorId)
+            .Where(record => desde == null || record.RecordedAtUtc >= desde.Value)
+            .Where(record => hasta == null || record.RecordedAtUtc <= hasta.Value)
+            .OrderByDescending(record => record.RecordedAtUtc)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TelemetryRecord>> GetRecentAsync(
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.TelemetryRecords
+            .OrderByDescending(record => record.RecordedAtUtc)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         return _dbContext.SaveChangesAsync(cancellationToken);

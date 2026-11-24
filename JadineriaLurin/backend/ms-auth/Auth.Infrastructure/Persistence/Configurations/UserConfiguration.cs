@@ -14,8 +14,13 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Username).IsRequired().HasMaxLength(60);
         builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(100);
         builder.Property(u => u.Email).IsRequired().HasMaxLength(120);
+        builder.Property(u => u.NombreCompleto).IsRequired().HasMaxLength(150);
+        builder.Property(u => u.Telefono).HasMaxLength(30);
+        builder.Property(u => u.Estado).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(u => u.IsActive).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.FailedAttempts).IsRequired().HasDefaultValue(0);
+        builder.Property(u => u.FechaBloqueo);
+        builder.Ignore(u => u.IntentosFallidos);
 
         builder.HasIndex(u => u.Username).IsUnique();
         builder.HasIndex(u => u.Email).IsUnique();

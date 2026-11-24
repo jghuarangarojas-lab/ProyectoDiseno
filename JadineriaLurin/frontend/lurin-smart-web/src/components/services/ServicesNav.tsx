@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 
 const LINKS = [
-  { label: 'Mantenimiento', path: '/services/maintenance' },
+  { label: 'Agenda citas', path: '/services/maintenance/appointments' },
   { label: 'Proyectos', path: '/services/projects' },
   { label: 'Catálogo', path: '/services/catalog' },
 ];

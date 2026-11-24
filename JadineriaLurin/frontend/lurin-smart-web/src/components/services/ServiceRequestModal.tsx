@@ -5,6 +5,7 @@ import { Modal } from '../common/Modal';
 import { servicesApi, toServicesUserMessage } from '../../services/servicesApi';
 import type { ProyectoDetail, ServicioCatalogo } from '../../types/services.types';
 import { formatCurrency, uuid } from './serviceUtils';
+import { getCodeInputClass } from '../../utils/codeInputClass';
 
 interface ServiceRequestModalProps {
   isOpen: boolean;
@@ -87,7 +88,7 @@ export function ServiceRequestModal({
             id="sr-cliente"
             value={clienteId}
             onChange={(event) => setClienteId(event.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className={getCodeInputClass(clienteId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1')}
             placeholder="00000000-0000-0000-0000-000000000000"
             required
           />

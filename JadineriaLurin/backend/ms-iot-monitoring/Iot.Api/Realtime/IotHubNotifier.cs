@@ -5,12 +5,17 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Iot.Api.Realtime;
 
-public sealed class IotHubNotifier : IIotStateNotifier
+public sealed class IotHubNotifier : IIotStateNotifier, IIotRealtimeNotifier
 {
     public const string DeviceUpdatedMethod = "deviceUpdated";
     public const string TelemetryReceivedMethod = "telemetryReceived";
     public const string AlertRaisedMethod = "alertRaised";
     public const string AlertResolvedMethod = "alertResolved";
+
+    public const string ReceiveTelemetryUpdateMethod = "ReceiveTelemetryUpdate";
+    public const string ReceiveSensorOfflineAlertMethod = "ReceiveSensorOfflineAlert";
+    public const string ReceiveLowBatteryAlertMethod = "ReceiveLowBatteryAlert";
+    public const string ReceiveThresholdTriggeredMethod = "ReceiveThresholdTriggered";
 
     private readonly IHubContext<IotHub> _hubContext;
     private readonly ILogger<IotHubNotifier> _logger;
@@ -41,6 +46,34 @@ public sealed class IotHubNotifier : IIotStateNotifier
         return PublishAsync(AlertResolvedMethod, alert, alert.DeviceCode, cancellationToken);
     }
 
+    public Task ReceiveTelemetryUpdateAsync(
+        LecturaTelemetricaDto telemetry,
+        CancellationToken cancellationToken = default)
+    {
+        return PublishAsync(ReceiveTelemetryUpdateMethod, telemetry, telemetry.DeviceCode, cancellationToken);
+    }
+
+    public Task ReceiveSensorOfflineAlertAsync(
+        SensorAlertDto alert,
+        CancellationToken cancellationToken = default)
+    {
+        return PublishAsync(ReceiveSensorOfflineAlertMethod, alert, alert.CodigoNodo, cancellationToken);
+    }
+
+    public Task ReceiveLowBatteryAlertAsync(
+        SensorAlertDto alert,
+        CancellationToken cancellationToken = default)
+    {
+        return PublishAsync(ReceiveLowBatteryAlertMethod, alert, alert.CodigoNodo, cancellationToken);
+    }
+
+    public Task ReceiveThresholdTriggeredAsync(
+        TriggerEventDto trigger,
+        CancellationToken cancellationToken = default)
+    {
+        return PublishDashboardAsync(ReceiveThresholdTriggeredMethod, trigger, cancellationToken);
+    }
+
     private async Task PublishAsync<T>(
         string methodName,
         T payload,
@@ -60,5 +93,15 @@ public sealed class IotHubNotifier : IIotStateNotifier
             methodName,
             deviceCode,
             string.Join(", ", groups));
+    }
+
+    private async Task PublishDashboardAsync<T>(
+        string methodName,
+        T payload,
+        CancellationToken cancellationToken)
+    {
+        await _hubContext.Clients.Group(IotHub.DashboardGroup).SendAsync(methodName, payload, cancellationToken);
+
+        _logger.LogDebug("Evento '{MethodName}' emitido al tablero", methodName);
     }
 }

@@ -130,9 +130,19 @@ namespace Iot.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("device_code");
 
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
                     b.Property<int>("BatteryPercentage")
                         .HasColumnType("integer")
                         .HasColumnName("battery_percentage");
+
+                    b.Property<string>("CodigoSector")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("codigo_sector");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -143,6 +153,22 @@ namespace Iot.Infrastructure.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("current_sector_area");
+
+                    b.Property<string>("EstadoConexion")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("estado_conexion");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("IpLocal")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_local");
 
                     b.Property<DateTime?>("LastIrrigationRequestedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -158,6 +184,10 @@ namespace Iot.Infrastructure.Migrations
                         .HasColumnType("character varying(17)")
                         .HasColumnName("mac_address");
 
+                    b.Property<Guid>("SectorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sector_id");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -168,11 +198,22 @@ namespace Iot.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
 
+                    b.Property<decimal>("VoltajeBateria")
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("voltaje_bateria");
+
                     b.HasKey("DeviceCode")
                         .HasName("pk_iot_devices");
 
+                    b.HasIndex("CodigoSector")
+                        .HasDatabaseName("ix_iot_devices_codigo_sector");
+
                     b.HasIndex("CurrentSectorArea")
                         .HasDatabaseName("ix_iot_devices_current_sector_area");
+
+                    b.HasIndex("Id")
+                        .IsUnique()
+                        .HasDatabaseName("ix_iot_devices_id");
 
                     b.HasIndex("MacAddress")
                         .HasDatabaseName("ix_iot_devices_mac_address");
@@ -181,6 +222,63 @@ namespace Iot.Infrastructure.Migrations
                         .HasDatabaseName("ix_iot_devices_status");
 
                     b.ToTable("iot_devices", "iot");
+                });
+
+            modelBuilder.Entity("Iot.Domain.Entities.ReglaUmbralSector", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ActualizadoEnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en_utc");
+
+                    b.Property<string>("CodigoSector")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("codigo_sector");
+
+                    b.Property<int>("LecturasConsecutivasBajoUmbral")
+                        .HasColumnType("integer")
+                        .HasColumnName("lecturas_consecutivas_bajo_umbral");
+
+                    b.Property<bool>("RiegoAutomaticoHabilitado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("riego_automatico_habilitado");
+
+                    b.Property<Guid>("SectorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sector_id");
+
+                    b.Property<decimal>("TempAlertaMaxima")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temp_alerta_maxima");
+
+                    b.Property<DateTime?>("UltimoDisparoRiego")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultimo_disparo_riego");
+
+                    b.Property<decimal>("UmbralHumedadMaxima")
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("umbral_humedad_maxima");
+
+                    b.Property<decimal>("UmbralHumedadMinima")
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("umbral_humedad_minima");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reglas_umbral_sector");
+
+                    b.HasIndex("CodigoSector")
+                        .HasDatabaseName("ix_reglas_umbral_sector_codigo_sector");
+
+                    b.HasIndex("SectorId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reglas_umbral_sector_sector_id");
+
+                    b.ToTable("reglas_umbral_sector", "iot");
                 });
 
             modelBuilder.Entity("Iot.Domain.Entities.TelemetryRecord", b =>
@@ -196,23 +294,46 @@ namespace Iot.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("device_code");
 
+                    b.Property<Guid>("DispositivoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dispositivo_id");
+
+                    b.Property<decimal>("HumedadAire")
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("humedad_aire");
+
                     b.Property<double>("HumidityPercentage")
                         .HasColumnType("double precision")
                         .HasColumnName("humidity_percentage");
+
+                    b.Property<int>("NivelBateriaPorcentaje")
+                        .HasColumnType("integer")
+                        .HasColumnName("nivel_bateria_porcentaje");
 
                     b.Property<DateTime>("RecordedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_at_utc");
 
+                    b.Property<Guid>("SectorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sector_id");
+
                     b.Property<double>("TemperatureCelsius")
                         .HasColumnType("double precision")
                         .HasColumnName("temperature_celsius");
+
+                    b.Property<double>("VoltajeBateria")
+                        .HasColumnType("double precision")
+                        .HasColumnName("voltaje_bateria");
 
                     b.HasKey("Id")
                         .HasName("pk_telemetry_records");
 
                     b.HasIndex("DeviceCode", "RecordedAtUtc")
                         .HasDatabaseName("ix_telemetry_records_device_code_recorded_at_utc");
+
+                    b.HasIndex("SectorId", "RecordedAtUtc")
+                        .HasDatabaseName("ix_telemetry_records_sector_id_recorded_at_utc");
 
                     b.ToTable("telemetry_records", "iot");
                 });

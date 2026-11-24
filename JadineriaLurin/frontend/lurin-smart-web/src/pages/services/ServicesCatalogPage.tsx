@@ -82,12 +82,21 @@ export function ServicesCatalogPage() {
                 className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 {servicio.imagenUrl ? (
-                  <img
-                    src={servicio.imagenUrl}
-                    alt={servicio.nombre}
-                    loading="lazy"
-                    className="h-40 w-full object-cover"
-                  />
+                  <>
+                    <img
+                      src={servicio.imagenUrl}
+                      alt={servicio.nombre}
+                      loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.style.display = 'none';
+                        event.currentTarget.nextElementSibling?.classList.remove('hidden');
+                      }}
+                      className="h-40 w-full object-cover"
+                    />
+                    <div className="hidden h-40 items-center justify-center bg-emerald-50 text-4xl">
+                      🌿
+                    </div>
+                  </>
                 ) : (
                   <div className="flex h-40 items-center justify-center bg-emerald-50 text-4xl">🌿</div>
                 )}

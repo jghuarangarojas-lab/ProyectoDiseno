@@ -33,4 +33,11 @@ export const MERMA_REASONS: MermaReasonOption[] = [
   },
 ];
 
-export const PRODUCT_CATEGORIES = ['Plantas', 'Fertilizantes', 'Semillas'] as const;
+// Categorías reales sembradas en ms-inventory (Category es string libre).
+export const PRODUCT_CATEGORIES = [
+  'Plantas',
+  'Insumos',
+  'Macetas',
+  'Herramientas',
+  'Riego',
+] as const;

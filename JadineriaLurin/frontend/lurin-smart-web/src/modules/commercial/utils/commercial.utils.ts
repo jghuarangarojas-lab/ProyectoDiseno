@@ -20,6 +20,15 @@ const DATE_TIME = new Intl.DateTimeFormat('es-PE', {
 
 const DATE_ONLY = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium' });
 
+/** Normaliza texto para búsquedas: sin acentos, sin ñ y en minúsculas. */
+export const normalizeSearchText = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ñ/g, 'n')
+    .toLocaleLowerCase('es-PE')
+    .trim();
+
 /** Formatea un monto en soles (S/ 12.50). */
 export const money = (value: number): string => PEN.format(Number.isFinite(value) ? value : 0);
 

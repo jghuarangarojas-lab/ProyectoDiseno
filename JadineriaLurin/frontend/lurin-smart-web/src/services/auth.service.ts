@@ -1,10 +1,12 @@
 import { AUTH_API_BASE_URL } from '../config/api';
 import { createHttpClient } from '../lib/httpClient';
 import type {
+  ChangePasswordRequest,
   ForgotPasswordRequest,
   LoginRequest,
   LoginResponse,
   ResetPasswordRequest,
+  UserProfileResponse,
 } from '../types/auth';
 
 const client = createHttpClient({
@@ -19,6 +21,19 @@ export const authService = {
   async login(request: LoginRequest): Promise<LoginResponse> {
     const { data } = await client.post<LoginResponse>('/api/auth/login', request);
     return data;
+  },
+
+  async logout(): Promise<void> {
+    await client.post('/api/auth/logout');
+  },
+
+  async me(): Promise<UserProfileResponse> {
+    const { data } = await client.get<UserProfileResponse>('/api/auth/me');
+    return data;
+  },
+
+  async changePassword(request: ChangePasswordRequest): Promise<void> {
+    await client.post('/api/auth/change-password', request);
   },
 
   async forgotPassword(request: ForgotPasswordRequest): Promise<void> {

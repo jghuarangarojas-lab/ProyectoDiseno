@@ -39,8 +39,8 @@ export const FailureReportModal: React.FC<FailureReportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-2 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-xl bg-white text-slate-900 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h3 className="text-base font-semibold text-slate-800">Reportar Problema</h3>
           <button onClick={handleClose} className="text-sm text-slate-500 hover:text-slate-700">
@@ -54,7 +54,7 @@ export const FailureReportModal: React.FC<FailureReportModalProps> = ({
           <select
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
           >
             <option value="">Seleccione un motivo</option>
             {failureReasons.map((r) => (

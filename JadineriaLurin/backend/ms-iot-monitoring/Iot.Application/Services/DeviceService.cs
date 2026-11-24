@@ -51,7 +51,22 @@ public sealed class DeviceService : IDeviceService
 
     public async Task<IotDeviceDto> RegisterAsync(CreateDeviceDto dto, CancellationToken cancellationToken = default)
     {
-        var deviceCode = dto.DeviceCode.Trim();
+        var deviceCode = string.IsNullOrWhiteSpace(dto.CodigoNodo)
+            ? dto.DeviceCode.Trim()
+            : dto.CodigoNodo.Trim();
+        var codigoSector = string.IsNullOrWhiteSpace(dto.CodigoSector)
+            ? dto.CurrentSectorArea.Trim()
+            : dto.CodigoSector.Trim();
+
+        if (string.IsNullOrWhiteSpace(deviceCode))
+        {
+            throw new IotApplicationException("El código del nodo (CodigoNodo) es obligatorio.");
+        }
+
+        if (string.IsNullOrWhiteSpace(codigoSector))
+        {
+            throw new IotApplicationException("El código de sector es obligatorio.");
+        }
 
         if (await _deviceRepository.GetByCodeAsync(deviceCode, cancellationToken) is not null)
         {
@@ -59,7 +74,14 @@ public sealed class DeviceService : IDeviceService
         }
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var device = IotDevice.Create(deviceCode, dto.MacAddress, dto.CurrentSectorArea, utcNow);
+        var device = IotDevice.Create(
+            deviceCode,
+            dto.MacAddress,
+            codigoSector,
+            dto.SectorId,
+            codigoSector,
+            dto.IpLocal,
+            utcNow);
 
         await _deviceRepository.AddAsync(device, cancellationToken);
         await _deviceRepository.SaveChangesAsync(cancellationToken);

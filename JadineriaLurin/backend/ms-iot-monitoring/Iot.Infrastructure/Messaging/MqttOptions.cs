@@ -12,8 +12,8 @@ public sealed class MqttOptions
     public int KeepAliveSeconds { get; set; } = 60;
     public int ReconnectDelaySeconds { get; set; } = 5;
     public string ClientId { get; set; } = "ms-iot";
-    public string TelemetryTopicFilter { get; set; } = "iot/telemetry/+";
+    public string TelemetryTopicFilter { get; set; } = "vivero/telemetria/+";
     public string LastWillTopicFilter { get; set; } = "iot/lastwill/+";
-    public int SweepIntervalSeconds { get; set; } = 300;
-    public int StaleDeviceSeconds { get; set; } = 300;
+    public int SweepIntervalSeconds { get; set; } = 30;
+    public int StaleDeviceSeconds { get; set; } = 90;
 }

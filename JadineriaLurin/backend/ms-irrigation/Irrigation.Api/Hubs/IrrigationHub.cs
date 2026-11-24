@@ -11,6 +11,11 @@ public sealed class IrrigationHub : Hub
         return $"device:{deviceId.Trim().ToLowerInvariant()}";
     }
 
+    public static string SectorGroup(string codigoSector)
+    {
+        return $"sector:{codigoSector.Trim().ToUpperInvariant()}";
+    }
+
     public Task JoinDevice(string deviceId)
     {
         if (string.IsNullOrWhiteSpace(deviceId))
@@ -39,5 +44,25 @@ public sealed class IrrigationHub : Hub
     public Task LeaveDashboard()
     {
         return Groups.RemoveFromGroupAsync(Context.ConnectionId, DashboardGroup);
+    }
+
+    public Task JoinSector(string codigoSector)
+    {
+        if (string.IsNullOrWhiteSpace(codigoSector))
+        {
+            throw new HubException("CodigoSector es obligatorio para suscribirse al sector.");
+        }
+
+        return Groups.AddToGroupAsync(Context.ConnectionId, SectorGroup(codigoSector));
+    }
+
+    public Task LeaveSector(string codigoSector)
+    {
+        if (string.IsNullOrWhiteSpace(codigoSector))
+        {
+            throw new HubException("CodigoSector es obligatorio para abandonar el sector.");
+        }
+
+        return Groups.RemoveFromGroupAsync(Context.ConnectionId, SectorGroup(codigoSector));
     }
 }

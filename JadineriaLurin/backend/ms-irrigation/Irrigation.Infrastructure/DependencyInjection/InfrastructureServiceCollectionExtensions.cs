@@ -1,5 +1,6 @@
 using Irrigation.Application.Interfaces.Messaging;
 using Irrigation.Application.Interfaces.Repositories;
+using Irrigation.Infrastructure.Background;
 using Irrigation.Infrastructure.Messaging;
 using Irrigation.Infrastructure.Persistence;
 using Irrigation.Infrastructure.Persistence.Repositories;
@@ -24,8 +25,18 @@ public static class InfrastructureServiceCollectionExtensions
                 npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", "irrigation")));
 
         services.AddScoped<IIrrigationRepository, IrrigationRepository>();
-        services.AddSingleton<IMqttPublisher, MqttPublisher>();
+        services.AddScoped<IPumpConfigRepository, PumpConfigRepository>();
+        services.AddScoped<ISectorRiegoRepository, SectorRiegoRepository>();
+        services.AddScoped<IOrdenRiegoRepository, OrdenRiegoRepository>();
+        services.AddScoped<IIrrigationUnitOfWork, IrrigationUnitOfWork>();
+
+        services.AddSingleton<MqttPublisher>();
+        services.AddSingleton<IMqttPublisher>(provider => provider.GetRequiredService<MqttPublisher>());
+        services.AddSingleton<IValveCommandPublisher>(provider => provider.GetRequiredService<MqttPublisher>());
+
         services.AddHostedService<MqttSubscriber>();
+        services.AddHostedService<ValveAckSubscriber>();
+        services.AddHostedService<IrrigationSchedulerWorker>();
 
         return services;
     }

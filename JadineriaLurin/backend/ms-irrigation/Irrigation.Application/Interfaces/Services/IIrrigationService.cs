@@ -8,6 +8,8 @@ public interface IIrrigationService
 {
     Task<IrrigationActionDto> StartAsync(StartIrrigationDto dto, CancellationToken cancellationToken = default);
 
+    Task<IrrigationActionDto> StartAutomaticAsync(AutomaticIrrigationOrderDto dto, CancellationToken cancellationToken = default);
+
     Task<IrrigationActionDto> CancelAsync(Guid irrigationActionId, CancelIrrigationDto dto, CancellationToken cancellationToken = default);
 
     Task<IrrigationActionDto> UpdateCancellationReasonAsync(Guid irrigationActionId, UpdateCancellationReasonDto dto, CancellationToken cancellationToken = default);

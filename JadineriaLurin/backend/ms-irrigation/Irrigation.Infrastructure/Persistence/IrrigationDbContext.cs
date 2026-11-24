@@ -11,6 +11,9 @@ public class IrrigationDbContext : DbContext
     }
 
     public DbSet<IrrigationAction> IrrigationActions => Set<IrrigationAction>();
+    public DbSet<ConfiguracionBomba> ConfiguracionesBomba => Set<ConfiguracionBomba>();
+    public DbSet<SectorRiego> SectoresRiego => Set<SectorRiego>();
+    public DbSet<OrdenRiego> OrdenesRiego => Set<OrdenRiego>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,5 +97,71 @@ public class IrrigationDbContext : DbContext
 
         irrigationAction.HasIndex(action => new { action.DeviceId, action.Status })
             .HasDatabaseName("ix_irrigation_actions_device_id_status");
+
+        ConfigurePump(modelBuilder);
+        ConfigureSectors(modelBuilder);
+        ConfigureOrders(modelBuilder);
+    }
+
+    private static void ConfigurePump(ModelBuilder modelBuilder)
+    {
+        var pump = modelBuilder.Entity<ConfiguracionBomba>();
+        pump.ToTable("pump_config");
+        pump.HasKey(config => config.Id).HasName("pk_pump_config");
+        pump.Property(config => config.Id).HasColumnName("id");
+        pump.Property(config => config.NombreBomba).HasColumnName("nombre_bomba").HasMaxLength(128).IsRequired();
+        pump.Property(config => config.MaxValvulasSimultaneas).HasColumnName("max_valvulas_simultaneas").IsRequired();
+        pump.Property(config => config.TiempoEnfriamientoMinutos).HasColumnName("tiempo_enfriamiento_minutos").IsRequired();
+        pump.Property(config => config.MaxDuracionContinuaSegundos).HasColumnName("max_duracion_continua_segundos").IsRequired();
+        pump.Property(config => config.TimeoutAckSegundos).HasColumnName("timeout_ack_segundos").IsRequired();
+        pump.Property(config => config.EstadoBomba).HasColumnName("estado_bomba").HasMaxLength(32).IsRequired().HasConversion<string>();
+        pump.Property(config => config.UltimoApagado).HasColumnName("ultimo_apagado");
+    }
+
+    private static void ConfigureSectors(ModelBuilder modelBuilder)
+    {
+        var sector = modelBuilder.Entity<SectorRiego>();
+        sector.ToTable("sectores_riego");
+        sector.HasKey(entity => entity.Id).HasName("pk_sectores_riego");
+        sector.Property(entity => entity.Id).HasColumnName("id");
+        sector.Property(entity => entity.CodigoSector).HasColumnName("codigo_sector").HasMaxLength(32).IsRequired();
+        sector.Property(entity => entity.NombreSector).HasColumnName("nombre_sector").HasMaxLength(128).IsRequired();
+        sector.Property(entity => entity.DuracionDefectoSegundos).HasColumnName("duracion_defecto_segundos").IsRequired();
+        sector.Property(entity => entity.Estado).HasColumnName("estado").HasMaxLength(32).IsRequired().HasConversion<string>();
+        sector.Property(entity => entity.FechaInicioRiegoActual).HasColumnName("fecha_inicio_riego_actual");
+        sector.Property(entity => entity.FechaFinProgramadaActual).HasColumnName("fecha_fin_programada_actual");
+        sector.Property(entity => entity.DuracionSolicitadaActualSegundos).HasColumnName("duracion_solicitada_actual_segundos").IsRequired();
+        sector.HasIndex(entity => entity.CodigoSector).HasDatabaseName("ux_sectores_riego_codigo").IsUnique();
+        sector.HasIndex(entity => entity.Estado).HasDatabaseName("ix_sectores_riego_estado");
+    }
+
+    private static void ConfigureOrders(ModelBuilder modelBuilder)
+    {
+        var orden = modelBuilder.Entity<OrdenRiego>();
+        orden.ToTable("ordenes_riego");
+        orden.HasKey(entity => entity.Id).HasName("pk_ordenes_riego");
+        orden.Property(entity => entity.Id).HasColumnName("id");
+        orden.Property(entity => entity.SectorId).HasColumnName("sector_id").IsRequired();
+        orden.Property(entity => entity.CodigoSector).HasColumnName("codigo_sector").HasMaxLength(32).IsRequired();
+        orden.Property(entity => entity.Origen).HasColumnName("origen").HasMaxLength(32).IsRequired().HasConversion<string>();
+        orden.Property(entity => entity.UsuarioId).HasColumnName("usuario_id");
+        orden.Property(entity => entity.HumedadInicial).HasColumnName("humedad_inicial").HasPrecision(6, 2);
+        orden.Property(entity => entity.DuracionSolicitadaSegundos).HasColumnName("duracion_solicitada_segundos").IsRequired();
+        orden.Property(entity => entity.FechaSolicitud).HasColumnName("fecha_solicitud").IsRequired();
+        orden.Property(entity => entity.FechaInicioReal).HasColumnName("fecha_inicio_real");
+        orden.Property(entity => entity.FechaFinReal).HasColumnName("fecha_fin_real");
+        orden.Property(entity => entity.EstadoOrden).HasColumnName("estado_orden").HasMaxLength(32).IsRequired().HasConversion<string>();
+        orden.Property(entity => entity.AckAperturaRecibido).HasColumnName("ack_apertura_recibido").IsRequired();
+        orden.Property(entity => entity.AckCierreRecibido).HasColumnName("ack_cierre_recibido").IsRequired();
+        orden.Property(entity => entity.MotivoCancelacion).HasColumnName("motivo_cancelacion").HasMaxLength(256);
+        orden.Property(entity => entity.SolicitudCierreEnviada).HasColumnName("solicitud_cierre_enviada").IsRequired();
+        orden.HasIndex(entity => entity.SectorId).HasDatabaseName("ix_ordenes_riego_sector_id");
+        orden.HasIndex(entity => entity.EstadoOrden).HasDatabaseName("ix_ordenes_riego_estado");
+        orden.HasIndex(entity => entity.FechaSolicitud).HasDatabaseName("ix_ordenes_riego_fecha_solicitud");
+        orden.HasOne<SectorRiego>()
+            .WithMany()
+            .HasForeignKey(entity => entity.SectorId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_ordenes_riego_sector");
     }
 }

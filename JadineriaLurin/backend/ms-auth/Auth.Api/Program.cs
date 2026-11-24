@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json.Serialization;
 using Auth.Api.Middleware;
 using Auth.Application;
 using Auth.Application.Common.Models;
@@ -15,7 +17,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -78,16 +82,69 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey))
         };
+
+        // Resiliencia/seguridad: invalida tokens revocados o de usuarios desactivados.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var dbContext = context.HttpContext.RequestServices.GetRequiredService<AuthDbContext>();
+                var jti = context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.Value
+                          ?? context.Principal?.FindFirst("jti")?.Value;
+                var subject = context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+                              ?? context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (!string.IsNullOrWhiteSpace(jti))
+                {
+                    var revoked = await dbContext.SesionesAuditoria
+                        .AsNoTracking()
+                        .AnyAsync(s => s.TokenJwtId == jti && s.Revocado, context.HttpContext.RequestAborted);
+
+                    if (revoked)
+                    {
+                        context.Fail("La sesión fue revocada.");
+                        return;
+                    }
+                }
+
+                if (Guid.TryParse(subject, out var publicId))
+                {
+                    var user = await dbContext.Users
+                        .AsNoTracking()
+                        .Select(u => new { u.PublicId, u.IsActive, u.Estado })
+                        .FirstOrDefaultAsync(u => u.PublicId == publicId, context.HttpContext.RequestAborted);
+
+                    if (user is null || !user.IsActive || user.Estado != Auth.Domain.Enums.UsuarioEstado.Activo)
+                    {
+                        context.Fail("El usuario no está activo o no existe.");
+                    }
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
+    .Get<string[]>()
+    ?.Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowAnyOrigin());
+    {
+        policy.AllowAnyHeader().AllowAnyMethod();
+
+        if (allowedOrigins is { Length: > 0 })
+        {
+            policy.WithOrigins(allowedOrigins);
+        }
+        else
+        {
+            policy.AllowAnyOrigin();
+        }
+    });
 });
 
 var app = builder.Build();
@@ -111,6 +168,35 @@ if (!app.Environment.IsProduction())
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", service = "ms-auth" }));
+app.MapGet("/api/auth/health", async (AuthDbContext dbContext, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var canConnect = await dbContext.Database.CanConnectAsync(cancellationToken);
+        var payload = new
+        {
+            status = canConnect ? "healthy" : "degraded",
+            service = "ms-auth",
+            database = canConnect ? "up" : "down",
+            timestamp = DateTimeOffset.UtcNow
+        };
+
+        return canConnect ? Results.Ok(payload) : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new
+        {
+            status = "unhealthy",
+            service = "ms-auth",
+            database = "down",
+            error = ex.GetType().Name,
+            timestamp = DateTimeOffset.UtcNow
+        }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 app.MapControllers();
 

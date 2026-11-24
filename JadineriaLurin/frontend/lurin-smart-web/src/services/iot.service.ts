@@ -130,7 +130,7 @@ export const iotService = {
 
   resolveAlert(alertId: string, payload: ResolveAlertRequest = {}): Promise<DeviceAlert> {
     return client
-      .post<DeviceAlert>(
+      .put<DeviceAlert>(
         `/alerts/${encodeURIComponent(alertId)}/resolve`,
         payload,
       )

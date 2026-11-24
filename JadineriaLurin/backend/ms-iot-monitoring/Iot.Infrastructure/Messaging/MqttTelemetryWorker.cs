@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MQTTnet;
 using MQTTnet.Client;
+using MQTTnet.Protocol;
 
 namespace Iot.Infrastructure.Messaging;
 
@@ -132,7 +133,9 @@ public sealed class MqttTelemetryWorker : BackgroundService
         await _client.ConnectAsync(optionsBuilder.Build(), cancellationToken);
 
         var subscribeOptions = new MqttClientSubscribeOptionsBuilder()
-            .WithTopicFilter(filter => filter.WithTopic(_options.TelemetryTopicFilter))
+            .WithTopicFilter(filter => filter
+                .WithTopic(_options.TelemetryTopicFilter)
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
             .WithTopicFilter(filter => filter.WithTopic(_options.LastWillTopicFilter))
             .Build();
 
@@ -180,6 +183,24 @@ public sealed class MqttTelemetryWorker : BackgroundService
 
     private async Task HandleTelemetryAsync(string topic, string payload)
     {
+        var esp32Payload = TryParseEsp32Payload(payload);
+
+        if (esp32Payload is not null)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var monitoringService = scope.ServiceProvider.GetRequiredService<IIotMonitoringService>();
+            await monitoringService.ProcessEsp32TelemetryAsync(
+                esp32Payload,
+                ExtractDeviceCodeFromTopic(topic),
+                _lifetimeToken);
+
+            _logger.LogDebug(
+                "Telemetría ESP32 de {MacAddress} procesada en el sector '{Sector}'",
+                esp32Payload.MacAddress,
+                esp32Payload.CodigoSector);
+            return;
+        }
+
         var message = DeserializeOrDefault<TelemetryMessage>(payload);
         var deviceCode = !string.IsNullOrWhiteSpace(message?.DeviceCode)
             ? message.DeviceCode
@@ -206,8 +227,8 @@ public sealed class MqttTelemetryWorker : BackgroundService
             SentAtUtc = message.SentAtUtc
         };
 
-        using var scope = _scopeFactory.CreateScope();
-        var telemetryService = scope.ServiceProvider.GetRequiredService<ITelemetryService>();
+        using var legacyScope = _scopeFactory.CreateScope();
+        var telemetryService = legacyScope.ServiceProvider.GetRequiredService<ITelemetryService>();
         var device = await telemetryService.ProcessTelemetryAsync(input, _lifetimeToken);
 
         _logger.LogDebug(
@@ -216,6 +237,138 @@ public sealed class MqttTelemetryWorker : BackgroundService
             input.HumidityPercentage,
             input.TemperatureCelsius,
             input.BatteryPercentage);
+    }
+
+    /// <summary>
+    /// Interpreta el payload publicado por los ESP32 en vivero/telemetria/+.
+    /// Acepta los nombres de campo en español y sus equivalentes en inglés.
+    /// </summary>
+    private static Esp32TelemetryPayload? TryParseEsp32Payload(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            var root = document.RootElement;
+
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var macAddress = ReadString(root, "macAddress", "mac", "mac_address", "deviceMac", "device_mac");
+            if (string.IsNullOrWhiteSpace(macAddress))
+            {
+                return null;
+            }
+
+            return new Esp32TelemetryPayload
+            {
+                MacAddress = macAddress.Trim().ToUpperInvariant(),
+                CodigoSector = ReadString(root, "codigoSector", "sector", "sectorCode", "sector_code") ?? string.Empty,
+                HumedadSuelo = ReadDouble(root, "humedadSuelo", "soilMoisture", "humedad", "humidityPercentage") ?? 0d,
+                TemperaturaAire = ReadDouble(root, "temperaturaAire", "temperature", "temperatura", "temperatureCelsius") ?? 0d,
+                HumedadAire = ReadDouble(root, "humedadAire", "airHumidity", "humidity") ?? 0d,
+                BateriaPorcentaje = ReadInt(root, "bateriaPorcentaje", "batteryPercentage", "battery", "bateria") ?? 0,
+                VoltajeBateria = ReadDecimal(root, "voltajeBateria", "batteryVoltage", "voltaje") ?? 0m,
+                IpLocal = ReadString(root, "ipLocal", "ip", "ip_local") ?? string.Empty
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadString(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                return value.GetString();
+            }
+        }
+
+        return null;
+    }
+
+    private static double? ReadDouble(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number))
+            {
+                return number;
+            }
+
+            if (value.ValueKind == JsonValueKind.String && double.TryParse(value.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return null;
+    }
+
+    private static int? ReadInt(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+            {
+                return number;
+            }
+
+            if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var doubleValue))
+            {
+                return (int)Math.Round(doubleValue);
+            }
+        }
+
+        return null;
+    }
+
+    private static decimal? ReadDecimal(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+            {
+                return number;
+            }
+
+            if (value.ValueKind == JsonValueKind.String && decimal.TryParse(value.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return null;
     }
 
     private async Task HandleLastWillAsync(string topic, string payload)
@@ -254,7 +407,7 @@ public sealed class MqttTelemetryWorker : BackgroundService
 
         using var scope = _scopeFactory.CreateScope();
         var deviceRepository = scope.ServiceProvider.GetRequiredService<IIotDeviceRepository>();
-        var telemetryService = scope.ServiceProvider.GetRequiredService<ITelemetryService>();
+        var monitoringService = scope.ServiceProvider.GetRequiredService<IIotMonitoringService>();
 
         var staleDevices = await deviceRepository.GetStaleAsync(cutoffUtc, cancellationToken);
 
@@ -263,7 +416,7 @@ public sealed class MqttTelemetryWorker : BackgroundService
             var reason =
                 $"Sin telemetría desde {device.LastSeenAtUtc:u} (silencio mayor a {_options.StaleDeviceSeconds}s)";
 
-            await telemetryService.HandleDeviceUnavailableAsync(device.DeviceCode, reason, cancellationToken);
+            await monitoringService.MarkOfflineAsync(device, reason, cancellationToken);
         }
 
         if (staleDevices.Count > 0)

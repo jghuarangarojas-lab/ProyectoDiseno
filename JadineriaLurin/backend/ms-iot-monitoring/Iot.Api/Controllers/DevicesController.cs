@@ -1,37 +1,63 @@
 using Iot.Application.DTOs.Requests;
 using Iot.Application.DTOs.Responses;
 using Iot.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Iot.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/devices")]
 [Produces("application/json")]
 public class DevicesController : ControllerBase
 {
     private readonly IDeviceService _deviceService;
+    private readonly IIotMonitoringService _monitoringService;
 
-    public DevicesController(IDeviceService deviceService)
+    public DevicesController(IDeviceService deviceService, IIotMonitoringService monitoringService)
     {
         _deviceService = deviceService;
+        _monitoringService = monitoringService;
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyCollection<IotDeviceDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(IReadOnlyCollection<DispositivoEsp32Dto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? sectorId,
+        [FromQuery] string? estado,
+        CancellationToken cancellationToken)
     {
-        var devices = await _deviceService.GetAllAsync(cancellationToken);
+        var devices = await _monitoringService.GetDevicesAsync(sectorId, estado, cancellationToken);
         return Ok(devices);
     }
 
+    [HttpPatch("{id:guid}/toggle-active")]
+    [ProducesResponseType(typeof(DispositivoEsp32Dto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ToggleActive(Guid id, CancellationToken cancellationToken)
+    {
+        return Ok(await _monitoringService.ToggleActiveAsync(id, cancellationToken));
+    }
+
     [HttpPost]
-    [ProducesResponseType(typeof(IotDeviceDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(DispositivoEsp32Dto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register([FromBody] CreateDeviceDto dto, CancellationToken cancellationToken)
     {
-        var device = await _deviceService.RegisterAsync(dto, cancellationToken);
-        return CreatedAtAction(nameof(GetByCode), new { deviceCode = device.DeviceCode }, device);
+        var codigoNodo = string.IsNullOrWhiteSpace(dto.CodigoNodo) ? dto.DeviceCode : dto.CodigoNodo;
+        var codigoSector = string.IsNullOrWhiteSpace(dto.CodigoSector) ? dto.CurrentSectorArea : dto.CodigoSector;
+
+        var device = await _monitoringService.CreateDeviceAsync(new CreateDispositivoDto
+        {
+            MacAddress = dto.MacAddress,
+            CodigoNodo = codigoNodo,
+            SectorId = dto.SectorId,
+            CodigoSector = codigoSector,
+            IpLocal = dto.IpLocal
+        }, cancellationToken);
+
+        return CreatedAtAction(nameof(GetByCode), new { deviceCode = device.CodigoNodo }, device);
     }
 
     [HttpGet("{deviceCode}")]

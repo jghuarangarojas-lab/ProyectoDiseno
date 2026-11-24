@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LeafIcon, RefreshIcon, SearchIcon, SpinnerIcon } from '../../../components/icons';
-import { commercialApi, toCommercialUserMessage } from '../services/commercialApi';
+import { CommercialApiError, commercialApi, toCommercialUserMessage } from '../services/commercialApi';
 import type {
   CajaTurno,
   CartLine,
@@ -16,8 +16,10 @@ import {
   calculateCartTotals,
   formatDateTime,
   money,
+  normalizeSearchText,
   unitPriceFor,
 } from '../utils/commercial.utils';
+import { getCodeInputClass } from '../../../utils/codeInputClass';
 import { PosCartPanel } from '../components/PosCartPanel';
 import { CashRegisterModal } from '../components/CashRegisterModal';
 import { CheckoutModal, type CheckoutPayload } from '../components/CheckoutModal';
@@ -87,14 +89,12 @@ export function PosTerminalPage() {
   }, [catalog]);
 
   const filteredProducts = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = normalizeSearchText(search);
 
     return catalog.filter((product) => {
       const matchesCategory = category === ALL_CATEGORIES || product.categoria === category;
-      const matchesTerm =
-        term.length === 0 ||
-        product.nombre.toLowerCase().includes(term) ||
-        product.sku.toLowerCase().includes(term);
+      const searchable = normalizeSearchText(`${product.nombre} ${product.sku}`);
+      const matchesTerm = term.length === 0 || searchable.includes(term);
       return matchesCategory && matchesTerm;
     });
   }, [catalog, category, search]);
@@ -144,10 +144,10 @@ export function PosTerminalPage() {
     if (event.key !== 'Enter') return;
     event.preventDefault();
 
-    const term = search.trim().toLowerCase();
+    const term = normalizeSearchText(search);
     if (!term) return;
 
-    const exact = catalog.find((product) => product.sku.toLowerCase() === term);
+    const exact = catalog.find((product) => normalizeSearchText(product.sku) === term);
     if (exact) {
       addProduct(exact);
       setSearch('');
@@ -218,6 +218,21 @@ export function PosTerminalPage() {
       setCaja(opened);
       setCashAction(null);
       toast.success('Turno de caja abierto.');
+    } catch (error) {
+      if (error instanceof CommercialApiError && error.status === 409) {
+        // Ya hay un turno abierto para este cajero: lo recuperamos en vez de
+        // dejar al usuario atascado con un simple mensaje de error.
+        const turnoActual = await commercialApi.getCurrentCashRegister().catch(() => null);
+        if (turnoActual) setCaja(turnoActual);
+        setCashAction(null);
+        toast.error('Ya hay un turno abierto. Se cargó el turno actual; ciérralo para abrir uno nuevo.');
+        return;
+      }
+      if (error instanceof CommercialApiError && error.status === 401) {
+        toast.error('Sesión vencida o token de cajero inválido. Vuelve a iniciar sesión.');
+        return;
+      }
+      toast.error(toCommercialUserMessage(error));
     } finally {
       setIsSubmittingCash(false);
     }
@@ -230,6 +245,12 @@ export function PosTerminalPage() {
       setCaja(closed.estado === 'Abierta' ? closed : null);
       setCashAction(null);
       toast.success('Turno de caja cerrado.');
+    } catch (error) {
+      if (error instanceof CommercialApiError && error.status === 401) {
+        toast.error('Sesión vencida o token de cajero inválido. Vuelve a iniciar sesión.');
+        return;
+      }
+      toast.error(toCommercialUserMessage(error));
     } finally {
       setIsSubmittingCash(false);
     }
@@ -418,7 +439,7 @@ export function PosTerminalPage() {
                   onChange={(event) => setSearch(event.target.value)}
                   onKeyDown={handleSearchKeyDown}
                   placeholder="Buscar por nombre o SKU…"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-800 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                  className={getCodeInputClass(search, 'w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm outline-none transition focus:bg-white focus:ring-2')}
                 />
               </div>
               <p className="mt-1.5 px-1 text-[11px] text-slate-400">
@@ -476,12 +497,21 @@ export function PosTerminalPage() {
                     >
                       <div className="relative h-28 w-full overflow-hidden bg-gradient-to-br from-emerald-50 via-lime-50 to-teal-50">
                         {product.imagenUrl ? (
-                          <img
-                            src={product.imagenUrl}
-                            alt={product.nombre}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                          />
+                          <>
+                            <img
+                              src={product.imagenUrl}
+                              alt={product.nombre}
+                              loading="lazy"
+                              onError={(event) => {
+                                event.currentTarget.style.display = 'none';
+                                event.currentTarget.nextElementSibling?.classList.remove('hidden');
+                              }}
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                            <div className="hidden h-full items-center justify-center">
+                              <LeafIcon className="h-10 w-10 text-emerald-300" />
+                            </div>
+                          </>
                         ) : (
                           <div className="flex h-full items-center justify-center">
                             <LeafIcon className="h-10 w-10 text-emerald-300" />

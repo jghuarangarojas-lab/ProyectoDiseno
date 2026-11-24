@@ -29,5 +29,30 @@ public interface IDeliveryRepository
         IReadOnlyCollection<Guid> driverIds,
         CancellationToken cancellationToken = default);
 
+    // ---------- Flota, rutas y última milla ----------
+
+    Task<Vehiculo?> GetVehiculoByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Vehiculo?> GetVehiculoByPlacaAsync(string placa, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Vehiculo>> GetVehiculosAsync(bool? soloDisponibles = null, CancellationToken cancellationToken = default);
+    Task AddVehiculoAsync(Vehiculo vehiculo, CancellationToken cancellationToken = default);
+
+    Task<RutaDespacho?> GetRutaByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RutaDespacho>> GetRutasAsync(
+        DateOnly? fecha = null,
+        Guid? repartidorId = null,
+        EstadoRuta? estado = null,
+        CancellationToken cancellationToken = default);
+    Task AddRutaAsync(RutaDespacho ruta, CancellationToken cancellationToken = default);
+
+    Task<OrdenDespacho?> GetOrdenDespachoByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<OrdenDespacho?> GetOrdenDespachoByVentaIdAsync(Guid ventaId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OrdenDespacho>> GetOrdenesPendientesAsync(string? distrito = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OrdenDespacho>> GetOrdenesByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<OrdenDespacho>> GetOrdenesByRutaIdAsync(Guid rutaId, CancellationToken cancellationToken = default);
+    Task AddOrdenDespachoAsync(OrdenDespacho orden, CancellationToken cancellationToken = default);
+    Task AddPruebaEntregaAsync(PruebaEntrega prueba, CancellationToken cancellationToken = default);
+
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

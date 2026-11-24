@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MQTTnet;
 using MQTTnet.Client;
+using MQTTnet.Protocol;
 
 namespace Irrigation.Infrastructure.Messaging;
 
@@ -114,7 +115,9 @@ public sealed class MqttSubscriber : BackgroundService
         await _client.ConnectAsync(optionsBuilder.Build(), cancellationToken);
 
         var subscribeOptions = new MqttClientSubscribeOptionsBuilder()
-            .WithTopicFilter(filter => filter.WithTopic(_options.AckTopicFilter))
+            .WithTopicFilter(filter => filter
+                .WithTopic(_options.AckTopicFilter)
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
             .Build();
 
         await _client.SubscribeAsync(subscribeOptions, cancellationToken);

@@ -23,6 +23,10 @@ ENV ASPNETCORE_ENVIRONMENT=Docker \
     ASPNETCORE_URLS=http://+:5000 \
     DOTNET_RUNNING_IN_CONTAINER=true
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/publish .
 RUN chown -R app:app /app
 USER app

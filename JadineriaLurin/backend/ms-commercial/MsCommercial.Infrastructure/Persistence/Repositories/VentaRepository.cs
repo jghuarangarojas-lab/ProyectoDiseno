@@ -39,7 +39,9 @@ public sealed class VentaRepository : IVentaRepository
 
         if (query.FechaFin.HasValue)
         {
-            var hasta = query.FechaFin.Value.Date.AddDays(1).AddTicks(-1);
+            // sold_at es timestamp with time zone: ambos límites deben ir en UTC
+            // para que el filtro de fechas del Historial no omita ventas del día.
+            var hasta = query.FechaFin.Value.Date.AddDays(1).AddTicks(-1).ToUniversalTime();
             ventas = ventas.Where(venta => venta.FechaVenta <= hasta);
         }
 

@@ -3,6 +3,7 @@ using Auth.Application.Common.Interfaces;
 using Auth.Application.Common.Models;
 using Auth.Application.DTOs;
 using Auth.Domain.Entities;
+using Auth.Domain.Enums;
 using Auth.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,44 +31,99 @@ public class AuthService : IAuthService
         _frontendSettings = frontendSettings.Value;
     }
 
-    public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request, string? ipAddress, CancellationToken cancellationToken = default)
+    public async Task<LoginResponseDto> LoginAsync(
+        LoginRequestDto request,
+        string? ipAddress,
+        string? userAgent,
+        CancellationToken cancellationToken = default)
     {
-        var normalizedUsername = User.NormalizeUsername(request.Username);
+        var identifier = (request.UsernameOrEmail ?? string.Empty).Trim();
+        var normalizedUsername = User.NormalizeUsername(identifier);
+        var normalizedEmail = identifier.ToLowerInvariant();
 
         var user = await _dbContext.Users
             .Include(u => u.Role)
-            .FirstOrDefaultAsync(u => u.Username == normalizedUsername, cancellationToken);
+            .Include(u => u.UsuarioRoles)
+                .ThenInclude(link => link.Rol)
+            .FirstOrDefaultAsync(
+                u => u.Username == normalizedUsername || u.Email == normalizedEmail,
+                cancellationToken);
 
-        var passwordIsValid = user is not null
-            && user.IsActive
-            && BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
-
-        if (!passwordIsValid)
+        if (user is null)
         {
-            if (user is not null && user.IsActive)
-            {
-                user.IncrementFailedAttempts();
-                _dbContext.LoginHistories.Add(LoginHistory.Failed(user.Id, ipAddress));
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-
+            _dbContext.SesionesAuditoria.Add(SesionAuditoria.Fallida(
+                null, identifier, ipAddress ?? string.Empty, userAgent ?? string.Empty, "Credenciales no encontradas."));
+            await _dbContext.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAccessException("Usuario o contraseña incorrectos.");
         }
 
-        user!.ResetFailedAttempts();
-        _dbContext.LoginHistories.Add(LoginHistory.Successful(user.Id, ipAddress));
+        if (user.Estado == UsuarioEstado.Bloqueado)
+        {
+            await RegisterFailedAuditAsync(user, identifier, ipAddress, userAgent, "Cuenta bloqueada por intentos fallidos.", cancellationToken);
+            throw new ForbiddenException("La cuenta está bloqueada por intentos fallidos. Solicita el desbloqueo al administrador.");
+        }
 
-        var jwt = _jwtProvider.GenerateToken(user);
+        if (user.Estado != UsuarioEstado.Activo || !user.IsActive)
+        {
+            await RegisterFailedAuditAsync(user, identifier, ipAddress, userAgent, "Cuenta inactiva.", cancellationToken);
+            throw new ForbiddenException("La cuenta está inactiva. Contacta con el administrador.");
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            user.RegistrarIntentoFallido();
+            var motivo = user.Estado == UsuarioEstado.Bloqueado
+                ? "Contraseña incorrecta. Cuenta bloqueada al alcanzar el límite de intentos."
+                : "Contraseña incorrecta.";
+
+            await RegisterFailedAuditAsync(user, identifier, ipAddress, userAgent, motivo, cancellationToken);
+            throw new UnauthorizedAccessException("Usuario o contraseña incorrectos.");
+        }
+
+        user.RestablecerIntentos();
+
+        var authorization = await UserAuthorizationHelper.GetAuthorizationAsync(
+            _dbContext, user.Id, user.RoleId, cancellationToken);
+
+        var jwt = _jwtProvider.GenerateToken(user, authorization.Permissions);
+
+        _dbContext.SesionesAuditoria.Add(SesionAuditoria.Exitosa(
+            user.Id,
+            user.Username,
+            ipAddress ?? string.Empty,
+            userAgent ?? string.Empty,
+            jwt.Jti,
+            jwt.ExpiresAtUtc));
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         return new LoginResponseDto
         {
-            Token = jwt.Token,
-            Username = user.Username,
-            Email = user.Email,
-            Role = user.Role!.Name,
-            ExpiresAtUtc = jwt.ExpiresAtUtc
+            AccessToken = jwt.Token,
+            ExpiresAt = jwt.ExpiresAtUtc,
+            User = new AuthenticatedUserDto
+            {
+                Id = user.PublicId,
+                Username = user.Username,
+                NombreCompleto = user.NombreCompleto,
+                Email = user.Email,
+                Roles = authorization.Roles,
+                Permisos = authorization.Permissions
+            }
         };
+    }
+
+    private async Task RegisterFailedAuditAsync(
+        User user,
+        string usernameIntentado,
+        string? ipAddress,
+        string? userAgent,
+        string motivo,
+        CancellationToken cancellationToken)
+    {
+        _dbContext.SesionesAuditoria.Add(SesionAuditoria.Fallida(
+            user.Id, usernameIntentado, ipAddress ?? string.Empty, userAgent ?? string.Empty, motivo));
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequestDto request, CancellationToken cancellationToken = default)
@@ -93,7 +149,7 @@ public class AuthService : IAuthService
 
         var body = $"""
             <h2>Recuperaci&oacute;n de contrase&ntilde;a</h2>
-            <p>Hola <b>{user.Username}</b>, recibimos una solicitud para restablecer tu contrase&ntilde;a.</p>
+            <p>Hola <b>{user.NombreCompleto}</b>, recibimos una solicitud para restablecer tu contrase&ntilde;a.</p>
             <p>Haz clic en el siguiente enlace para elegir una nueva contrase&ntilde;a:</p>
             <p><a href="{resetUrl}">Restablecer mi contrase&ntilde;a</a></p>
             <p>O copia este c&oacute;digo manualmente en la pantalla de restablecimiento:</p>
@@ -126,7 +182,7 @@ public class AuthService : IAuthService
 
         recovery.MarkAsUsed();
         recovery.User.ChangePassword(BCrypt.Net.BCrypt.HashPassword(request.NewPassword));
-        recovery.User.ResetFailedAttempts();
+        recovery.User.RestablecerIntentos();
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }

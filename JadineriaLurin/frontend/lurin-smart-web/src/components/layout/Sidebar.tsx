@@ -12,6 +12,7 @@ const ROLE_LABELS: Record<string, string> = {
   CASHIER: 'Cajero',
   WAREHOUSE: 'Almacenero',
   DELIVERY: 'Repartidor',
+  DRIVER: 'Repartidor',
 };
 
 interface SidebarProps {
@@ -26,8 +27,7 @@ const SidebarContent: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
   const groups = menuGroupsForRole(user?.role);
 
   const handleLogout = () => {
-    logout();
-    navigate('/login', { replace: true });
+    void logout().finally(() => navigate('/login', { replace: true }));
   };
 
   return (
@@ -134,10 +134,17 @@ const SidebarContent: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
               </span>
             </div>
           </div>
+          <NavLink
+            to="/profile"
+            onClick={onNavigate}
+            className="mt-3 block w-full rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+          >
+            Mi perfil
+          </NavLink>
           <button
             type="button"
             onClick={handleLogout}
-            className="mt-3 w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-100"
+            className="mt-2 w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-100"
           >
             Cerrar sesión
           </button>

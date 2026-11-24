@@ -10,10 +10,15 @@ import { authStorage } from './authStorage';
  * Endpoint de autenticación: un 401 aquí significa credenciales inválidas,
  * no una sesión expirada, por lo que NO debe provocar logout ni redirección.
  */
-const AUTH_URL_MARKER = '/api/auth/';
+const AUTH_PUBLIC_PATHS = [
+  '/api/auth/login',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+];
 
 export function isAuthEndpoint(url?: string): boolean {
-  return (url ?? '').includes(AUTH_URL_MARKER);
+  const target = url ?? '';
+  return AUTH_PUBLIC_PATHS.some((path) => target.includes(path));
 }
 
 /**

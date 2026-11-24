@@ -8,6 +8,12 @@ public interface IIotDeviceRepository
 
     Task<IotDevice?> GetByCodeAsync(string deviceCode, CancellationToken cancellationToken = default);
 
+    Task<IotDevice?> GetByMacAddressAsync(string macAddress, CancellationToken cancellationToken = default);
+
+    Task<IotDevice?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<IotDevice>> GetByCodigoSectorAsync(string codigoSector, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<IotDevice>> GetAllAsync(CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<IotDevice>> GetStaleAsync(DateTime cutoffUtc, CancellationToken cancellationToken = default);
