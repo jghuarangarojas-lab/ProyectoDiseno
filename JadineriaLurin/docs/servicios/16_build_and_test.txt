@@ -1,0 +1,40 @@
+HERRAMIENTA: scripts/build-and-test.ps1
+============================================================
+
+Aunque no es un contenedor, este script forma parte del sistema porque es la
+forma acordada de verificar que todos los servicios compilan y que sus pruebas
+pasan. Se ejecuta desde la raíz del repositorio con:
+
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-and-test.ps1
+
+Acepta dos interruptores opcionales: -SkipRestore para no hacer dotnet restore
+y -SkipTests para compilar sin ejecutar pruebas. Por defecto hace todo.
+Define $ErrorActionPreference = 'Stop' para que cualquier error de PowerShell
+detenga el procedimiento, y calcula la raíz a partir de $PSScriptRoot.
+
+La función Invoke-Step imprime primero un encabezado "=== Descripción ===",
+llama a dotnet con los argumentos recibidos y comprueba $LASTEXITCODE. Si el
+código no es cero, añade el fallo a una lista, imprime [FAIL] y sigue con el
+siguiente paso, para al final poder mostrar un resumen completo en vez de
+parar en el primer error.
+
+Recorre siete soluciones: ms-auth.sln, MsInventory.sln, Iot.sln,
+Irrigation.sln, MsCommercial.sln, MsDelivery.sln y MsServices.sln. Para cada
+una hace dotnet restore de la solución y después dotnet build -c Release
+--no-restore. Si el archivo .sln no existe, avisa con [WARN] y continúa. El
+gateway no tiene solución propia: se compila directamente
+backend\api-gateway\ApiGateway.csproj con el mismo patrón de restore/build.
+
+Después descubre los proyectos de test con Get-ChildItem -Filter
+'*Tests.csproj' de forma recursiva, excluye las rutas que contienen \bin\ o
+\obj\, los ordena por nombre y para cada uno ejecuta un restore explícito
+seguido de dotnet test -c Release --no-restore --nologo. El restore explícito
+es necesario porque cuatro proyectos de prueba no están incluidos en sus
+archivos .sln.
+
+Si hubo algún fallo, imprime "Resumen de fallos:" con cada descripción y
+termina con exit 1. Si todo salió bien, imprime "All done.". El script no
+ejecuta Docker, no recrea contenedores y no toca volúmenes; las últimas
+ejecuciones terminaron con All done.
+
+Fuentes: scripts/build-and-test.ps1.

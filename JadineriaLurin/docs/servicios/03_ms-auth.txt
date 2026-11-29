@@ -1,0 +1,85 @@
+SERVICIO: ms-auth (identidad, tokens y auditoría)
+============================================================
+
+ms-auth es el servicio de autenticación y gobernanza de usuarios. Permite
+entrar al sistema, emitir el JWT, revocarlo cuando hace falta, recuperar
+contraseñas, administrar usuarios, roles y permisos y dejar constancia de las
+sesiones y de los intentos de acceso. Los demás microservicios confían en él:
+antes de aceptar un token le preguntan por introspección.
+
+El contenedor se llama ms-auth, se construye desde backend/ms-auth/Dockerfile
+y escucha en el puerto interno 8001 sin exponerse al host. Hereda las anclas
+jwt-env y platform-env de docker-compose.yml, con emisor ms-auth, audiencia
+jardineria-lurin, expiración de 60 minutos, URL base de introspección
+http://ms-auth:8001/, token interno compartido y fail-closed activo. Declara
+depends_on de postgres, postgres-backup y redis con condition: service_healthy.
+Tiene límites de 0,50 CPU y 512 MB, con reservas de 0,10 CPU y 128 MB, para
+que la validación de sesiones no compita con IoT. El healthcheck abre un
+/dev/tcp contra 127.0.0.1:8001 cada 15 segundos.
+
+Las rutas principales, definidas en Auth.Api/Controllers, son:
+- AuthController con [Route("api/auth")]: POST /api/auth/login,
+  POST /api/auth/logout, GET y PATCH /api/auth/me,
+  POST /api/auth/change-password, POST /api/auth/forgot-password y
+  POST /api/auth/reset-password.
+- TokenIntrospectionController: POST /api/auth/token/introspect, que exige
+  la cabecera X-Internal-Service-Token.
+- UsersController con [Route("api/auth/users")]: alta, listado, búsqueda por
+  rol, modificación, cambio de estado, consulta y reemplazo de permisos,
+  baja y recuperación de contraseña.
+- RolesController: GET /api/auth/roles,
+  GET /api/auth/roles/permissions-catalog y
+  PUT /api/auth/roles/{id:guid}/permissions.
+- AuditLogsController: GET /api/auth/audit-logs y
+  PATCH /api/auth/audit-logs/{id:guid}/revoke.
+- En Program.cs: GET /health/live y GET /api/auth/health, que devuelve 503
+  con database = "down" si CanConnectAsync falla.
+
+AuthService valida el usuario por username normalizado o por correo en
+minúsculas, verifica la contraseña con BCrypt y registra cada intento en
+SesionesAuditoria y LoginHistories. Los fallos incrementan el contador del
+usuario y el estado del usuario puede bloquear o inactivar la cuenta. El token
+de recuperación dura 15 minutos (RecoveryTokenValidityMinutes = 15); el correo
+no revela si la dirección existe y, si el SMTP falla, se elimina el token
+generado y se lanza EmailDeliveryUnavailableException. Los enlaces anteriores
+siguen válidos hasta que un envío exitoso confirma la recuperación. La nueva
+contraseña debe tener al menos 8 caracteres.
+
+AuthManagementService impone varias reglas de gobernanza: el perfil propio
+solo cambia nombre, teléfono y correo; no se puede eliminar la propia cuenta
+ni desactivar o borrar el último administrador activo; username y correo son
+únicos; todo usuario debe tener al menos un rol; DRIVER y DELIVERY se tratan
+como alias funcionales; cambiar el estado a Inactivo o Bloqueado revoca las
+sesiones activas; y cambiar permisos también las revoca porque los permisos
+viajan dentro del JWT. UserAuthorizationHelper calcula los permisos
+efectivos: los del rol, menos los explícitamente denegados, más los permisos
+concedidos directamente al usuario, sin duplicados y ordenados.
+
+JwtProvider genera un token HMAC-SHA256 con claims sub, jti, nombre, correo,
+role y permission, con vigencia de ahora más ExpirationMinutes. RevocationCache
+mantiene una caché local concurrente de jti revocados y publica la revocación
+en Redis. Program.cs configura validación de emisor, audiencia, vigencia y
+firma, con ClockSkew de un minuto; en OnTokenValidated consulta la caché y la
+base, y en OnChallenge devuelve 403 con code TOKEN_REVOKED cuando la sesión
+fue revocada. La introspección compara el token interno con
+CryptographicOperations.FixedTimeEquals sobre el SHA256 de ambos valores.
+
+La base usa el esquema auth con tablas users, roles, permisos, usuario_roles,
+usuario_permisos, rol_permisos, sesiones_auditoria, login_histories y
+tokens_recuperacion, más __ef_migrations_history. Al arrancar ejecuta
+Database.MigrateAsync y DbInitializer.SeedAsync: siembra roles, los módulos
+pos, inventory, iot, irrigation, services, delivery y auth con sus permisos
+.read y .write, usuarios legacy como admin@JLADMIN y usuarios canónicos como
+admin, cashier, botanist, gardener y driver. La contraseña estándar de los
+usuarios canónicos es Lurin2026*.
+
+Las pruebas están en backend/ms-auth/tests/Auth.Tests: JwtProviderTests
+verifica token, expiración y jti; RedisRevocationTests comprueba que una
+revocación se publica en Redis y que con FailClosed=true no se llama a ms-auth
+si el jti ya está en caché; PasswordRecoveryEmailFailureTests cubre el
+rollback del token si falla el SMTP, el 503 sin filtrar detalles y la validez
+de enlaces anteriores.
+
+Fuentes: backend/ms-auth/Auth.Api/Program.cs y Controllers,
+Auth.Application/Services, Auth.Infrastructure/Services,
+Auth.Infrastructure/Persistence, tests/Auth.Tests y docker-compose.yml.

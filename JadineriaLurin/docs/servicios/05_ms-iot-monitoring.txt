@@ -1,0 +1,75 @@
+SERVICIO: ms-iot-monitoring (telemetría, dispositivos y alertas)
+============================================================
+
+ms-iot-monitoring es el servicio que recibe lo que transmiten los ESP32. Se
+suscribe al broker MQTT, valida cada lectura, la guarda en la base, mantiene el
+estado de cada dispositivo, detecta cuándo un nodo desaparece, evalúa umbrales
+y alertas y pide riego automático a ms-irrigation cuando la humedad baja de
+forma sostenida. Es, por tanto, el puente entre el mundo físico y las reglas de
+negocio del backend.
+
+El contenedor se llama ms-iot, construye desde backend/ms-iot-monitoring/
+Dockerfile y escucha en el puerto interno 8003. Recibe Mqtt__Enabled=true,
+Mqtt__BrokerHost=mosquitto, Mqtt__BrokerPort=1883 e IrrigationApi__BaseUrl
+http://ms-irrigation:8004/. Depende de postgres, postgres-backup, mosquitto y
+ms-irrigation, todos healthy; no tiene volúmenes y comparte los límites de
+0,50 CPU y 512 MB. El healthcheck es TCP a 8003 cada 15 segundos.
+
+Las rutas de Iot.Api/Api son:
+- GET /api/devices, POST /api/devices,
+  GET /api/devices/{deviceCode},
+  PATCH /api/devices/{id:guid}/toggle-active,
+  PUT /api/devices/{deviceCode}/relocate,
+  GET y PUT /api/devices/{deviceCode}/thresholds,
+  GET /api/devices/{deviceCode}/telemetry.
+- GET /api/telemetry/history,
+  GET /api/telemetry/latest-by-sector y POST /api/telemetry.
+- POST /api/telemetry/{deviceCode}/unavailable para marcar un nodo como no
+  disponible.
+- GET y PUT /api/alerts, GET /api/thresholds y
+  PUT /api/thresholds/{sectorId:guid}.
+- GET /health/live y el hub app.MapHub<IotHub>("/hubs/iot").
+
+IotHub organiza a los clientes en los grupos dashboard y
+device:{deviceCode.ToLowerInvariant()} y envía los eventos deviceUpdated,
+telemetryReceived, alertRaised, alertResolved, ReceiveTelemetryUpdate,
+ReceiveSensorOfflineAlert, ReceiveLowBatteryAlert y
+ReceiveThresholdTriggered. El gateway publica este hub en /hubs/iot.
+
+El worker MqttTelemetryWorker se suscribe con QoS 1 a
+vivero/telemetria/+ y a iot/lastwill/+. MqttOptions fija KeepAliveSeconds=30,
+ReconnectDelaySeconds=5, SweepIntervalSeconds=10 y
+StaleDeviceSeconds=45: un dispositivo se declara obsoleto si no hay señal
+durante 45 segundos y el barrido que lo comprueba corre cada 10 segundos.
+Cuando un ESP32 publica su testamento en iot/lastwill/{deviceCode}, el worker
+lo marca desconectado y dispara la alerta correspondiente. La telemetría llega
+cada 2 segundos con macAddress, codigoSector, humedadSuelo, temperaturaAire,
+humedadAire, bateriaPorcentaje, voltajeBateria e ipLocal. Como no hay DHT22 ni
+sensor de batería, los cuatro últimos campos numéricos son constantes
+documentadas en secrets.example.h, no mediciones reales. TelemetryRecord
+rechaza NaN, Infinity y el centinela -999, exige humedad 0-100 y temperatura
+entre -10 y 65, y avisa de batería baja en <= 20 para ESP32 y 15 para legacy.
+
+IotMonitoringService aplica la regla de tres lecturas consecutivas
+(RuleOfThreeReadings = 3 y ReglaUmbralSector.LecturasRequeridas = 3) antes de
+pedir riego, con un enfriamiento de cinco minutos entre solicitudes. Para
+evitar que un FC-28 seco reabra la válvula justo después de un "Detener",
+IrrigationTriggerClient llama a POST /api/irrigation/orders/automatic y
+reconoce la respuesta SuprimidaGraciaDetencion o el flag suppressed: en ese
+caso no marca la orden como solicitada y no genera alerta. Los clientes HTTP
+tienen un timeout de 10 segundos y usan el token interno para hablar con
+ms-irrigation. El arranque reintenta las migraciones tres veces con 5 segundos
+de pausa y, fuera de Development, falla si no puede migrar.
+
+La base usa el esquema iot con tablas iot_devices (clave device_code),
+botanical_thresholds, telemetry_records, device_alerts y
+reglas_umbral_sector, más __ef_migrations_history. Las migraciones son
+20261107191003_InitialCreate y 20261122173130_UpdateIotSchema.
+Iot.Tests cubre TelemetryValidationTests (rechazo de lecturas corruptas,
+aceptación de rangos físicos y excepciones con NaN o centinela) y
+DeviceAlertTests.
+
+Fuentes: backend/ms-iot-monitoring/Iot.Api, Iot.Application/Services,
+Iot.Infrastructure/Messaging, Iot.Infrastructure/External,
+Iot.Infrastructure/Persistence, tests/Iot.Tests, docker-compose.yml y
+docs/esp32-firmware-contract.md.

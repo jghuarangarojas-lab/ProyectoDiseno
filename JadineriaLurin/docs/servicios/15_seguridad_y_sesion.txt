@@ -1,0 +1,52 @@
+TEMA TRANSVERSAL: seguridad, tokens y duración de la sesión
+============================================================
+
+La seguridad no es un microservicio separado, sino un conjunto de reglas que
+se aplican en los siete servicios backend y en el gateway. Conviene explicarlo
+aparte porque afecta a todos los archivos anteriores.
+
+El punto de partida es ms-auth. Tras validar usuario y contraseña emite un
+JWT firmado con Jwt__SecretKey, con emisor ms-auth y audiencia jardineria-lurin.
+El parámetro Jwt__ExpirationMinutes está en 60, tanto en el ancla x-jwt-env de
+docker-compose.yml como en .env.example, de modo que el token de acceso dura
+una hora. La sesión de la interfaz se alinea con ese tiempo: el guardián de
+inactividad del frontend también cuenta 60 minutos y muestra un aviso durante
+el último minuto antes de cerrar la sesión. Si el usuario sigue activo, la
+actividad renueva la cuenta; si no, se cierra la sesión y hay que volver a
+entrar.
+
+La revocación inmediata no depende de esperar a que expire el token. ms-auth
+escribe el jti revocado en Redis y los servicios consultan esa caché antes de
+aceptar cada petición. Si Redis no tiene la clave, hacen introspección contra
+POST /api/auth/token/introspect con el header X-Internal-Service-Token. Solo
+se cachean las respuestas negativas durante unos diez minutos: un token
+revocado se recuerda, un token válido se vuelve a verificar. Con
+PLATFORM_SECURITY_FAIL_CLOSED=true, si ms-auth no contesta dentro de
+PlatformSecurity__TimeoutMilliseconds=1500, la petición se rechaza. Un token
+expirado o ausente da 401; uno revocado o de usuario inactivo da 403 con
+código TOKEN_REVOKED.
+
+El mismo token interno autoriza las llamadas entre servicios. Por ejemplo,
+ms-iot llama a ms-irrigation para pedir riego automático, ms-commercial consulta
+inventario y entregas, y ms-services consulta inventario. El middleware
+UseInternalServiceAuthentication traduce el header X-Internal-Service-Token a
+una identidad de servicio. El gateway, además, elimina el header entrante
+X-Internal-Service-Token que venga del navegador, para que un cliente no pueda
+hacerse pasar por otro servicio.
+
+Los permisos se organizan como políticas por recurso: pos.read/write,
+inventory.read/write, iot.read/write, irrigation.read/write,
+services.read/write, delivery.read/write, auth.read/write. El rol ADMIN las
+satisface todas. En modo Production hay un fail-fast: si la clave JWT o el
+token interno siguen siendo valores de ejemplo que contienen DEV_ o CAMBIAR,
+el servicio no arranca.
+
+Una nota importante sobre la documentación: la prosa de docs/docker-deployment.md
+y parte de docs/resilience-tests.md todavía mencionan tokens de 15 minutos,
+pero la tabla de variables de ese mismo documento, .env.example y el valor
+efectivo de docker-compose.yml indican 60. El valor que se aplica al desplegar
+es 60 minutos.
+
+Fuentes: docker-compose.yml (anclas x-jwt-env y x-platform-env), .env.example,
+docs/docker-deployment.md, docs/resilience-tests.md, código del gateway y del
+middleware de seguridad compartido.

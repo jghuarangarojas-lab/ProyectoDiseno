@@ -1,0 +1,40 @@
+SERVICIO: mosquitto (broker MQTT)
+============================================================
+
+Mosquitto es el intermediario de mensajería entre el backend y el hardware.
+Usa la imagen eclipse-mosquitto:2, se llama mosquitto y es el único broker:
+no hay clúster ni réplica, por lo que docs/resilience-tests.md lo identifica
+como punto único de fallo. Publica el puerto 1883 en el host precisamente para
+que los ESP32 físicos conectados a la Wi-Fi local puedan llegar a él; dentro
+de la red también está expuesto como 1883.
+
+La configuración se monta desde docker/mosquitto/mosquitto.conf en
+/mosquitto/config/mosquitto.conf en modo de solo lectura. Define listener
+1883 en 0.0.0.0, allow_anonymous true, persistence true con
+persistence_location /mosquitto/data/, salida de logs por stdout, tipos
+error/warning/notice y connection_messages true. El propio archivo advierte
+que en producción conviene usar password_file y poner allow_anonymous en
+false. Los datos persistentes se guardan en el volumen mosquitto_data.
+
+El healthcheck ejecuta mosquitto_sub contra $SYS/broker/uptime con un
+timeout de 3 segundos, cada 15 segundos, 5 reintentos y 5 segundos de
+arranque. ms-iot y ms-irrigation dependen de que esté healthy y reciben
+Mqtt__Enabled=true, Mqtt__BrokerHost=mosquitto y Mqtt__BrokerPort=1883.
+
+Por este broker pasan tres familias de tópicos. La telemetría del sensor va
+en vivero/telemetria/{deviceCode}; las órdenes y confirmaciones de la válvula
+van en vivero/valvulas/{codigoSector}/cmd y /ack; el robot de la tercera app
+usa vivero/robot/{deviceCode}/cmd, /ack y /status; y el testamento del nodo
+se publica en iot/lastwill/{deviceCode}. Los comandos se suscriben con QoS 1
+y la telemetría se publica también con QoS 1. Mosquitto guarda el último
+testamento (LWT) de cada ESP32 para que ms-iot detecte desconexiones bruscas.
+
+Si el broker cae, ms-iot deja de recibir telemetría y ms-irrigation no puede
+enviar OPEN/CLOSE, pero el firmware del UNO mantiene su temporizador físico de
+15 minutos y su watchdog: la válvula se cierra en el dispositivo aunque no
+haya red. El runbook documentado para recuperar el broker es
+docker compose up -d --no-deps mosquitto o docker compose restart mosquitto.
+
+Fuentes: docker-compose.yml (servicio mosquitto y entornos MQTT),
+docker/mosquitto/mosquitto.conf, docs/esp32-firmware-contract.md,
+docs/resilience-tests.md.

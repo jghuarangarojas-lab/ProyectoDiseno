@@ -1,0 +1,39 @@
+SERVICIO: postgres-backup (motor PostgreSQL de respaldo)
+============================================================
+
+postgres-backup es una instancia PostgreSQL independiente. No es una réplica
+en caliente ni comparte volumen con el motor primario: tiene su propio
+postgres_backup_data montado en /var/lib/postgresql/data y su propio motor
+escuchando en el puerto interno 5432. Precisamente por esa separación, si el
+contenedor postgres se detiene, este sigue disponible y los microservicios
+pueden seguir leyendo y escribiendo en la base lurin_smart_backup.
+
+El nombre de la base se toma de POSTGRES_BACKUP_DB, cuyo valor por defecto es
+lurin_smart_backup, y el usuario y contraseña se toman de POSTGRES_USER y
+POSTGRES_PASSWORD. Al igual que la primaria, no expone puertos al host: solo
+expose 5432 dentro de lurin_network, y los servicios lo alcanzan como
+postgres-backup:5432. La comprobación de salud es pg_isready contra
+lurin_smart_backup, con los mismos tiempos que la primaria (10 s / 5 s /
+10 reintentos / 10 s de arranque).
+
+En este contenedor no se monta el script init-databases.sql. La base de
+respaldo la crea y la mantiene el servicio db-backup-sync mediante un ciclo
+pg_dump + pg_restore con --clean --if-exists, es decir, una copia lógica
+periódica de la base primaria. El intervalo por defecto es de 300 segundos;
+ese valor define la ventana posible de pérdida de datos (RPO) si la primaria
+falla justo antes de una copia.
+
+Cada microservicio conoce esta instancia a través de
+DatabaseFailover__BackupConnection. Cuando DatabaseFailoverMonitor detecta
+que la primaria no responde, conmuta las nuevas operaciones a este motor. El
+estado activo se puede consultar en GET /health/database de cualquier
+microservicio, que devuelve "active": "primary" o "backup". El tiempo estimado
+de recuperación es de unos 18 segundos (15 s de sondeo más 3 s de timeout de
+conexión). La vuelta automática a la primaria está desactivada a propósito;
+para promover este motor como definitivo hay que seguir el procedimiento
+manual de docs/docker-deployment.md: detener el sincronizador, verificar los
+esquemas, confirmar que /health/database marca backup y actualizar la cadena
+DatabaseFailover__PrimaryConnection para que apunte a postgres-backup.
+
+Fuentes: docker-compose.yml (servicio postgres-backup y cadenas de failover),
+docs/docker-deployment.md, docs/resilience-tests.md.

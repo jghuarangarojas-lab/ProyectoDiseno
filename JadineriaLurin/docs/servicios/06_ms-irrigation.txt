@@ -1,0 +1,86 @@
+SERVICIO: ms-irrigation (sectores, órdenes y protección de bomba)
+============================================================
+
+ms-irrigation decide cuándo se abre y se cierra cada válvula. Administra los
+sectores de riego, las órdenes automáticas que pide ms-iot, las órdenes
+manuales de la interfaz, la parada de emergencia, los bloqueos por
+mantenimiento, el cupo de la bomba y la reconciliación de las confirmaciones
+físicas que llegan desde el Arduino. Es el servicio que aplica la regla de
+negocio más delicada del proyecto: la gracia de cinco minutos tras una
+detención manual.
+
+El contenedor ms-irrigation se construye desde backend/ms-irrigation/Dockerfile
+y escucha en 8004 sin publicarse al host. Recibe los topic templates
+vivero/valvulas/{codigoSector}/cmd y vivero/valvulas/+/ack, depende de
+postgres, postgres-backup y mosquitto healthy, no usa volúmenes y tiene los
+mismos límites de 0,50 CPU y 512 MB. Su healthcheck es TCP a 8004.
+
+IrrigationController expone:
+- GET y POST /api/irrigation/sectors.
+- POST /api/irrigation/orders/automatic y
+  POST /api/irrigation/orders/manual.
+- POST /api/irrigation/sectors/{id:guid}/stop.
+- PATCH /api/irrigation/sectors/{id:guid}/maintenance-lock.
+- GET /api/irrigation/pump, PUT /api/irrigation/pump/config,
+  POST /api/irrigation/pump/emergency-stop y
+  POST /api/irrigation/pump/reset-emergency.
+- GET /api/irrigation/orders, POST /api/irrigation/start (legacy),
+  POST /api/irrigation/{id:guid}/cancel,
+  PUT /api/irrigation/{id:guid}/cancellation-reason,
+  GET /api/irrigation/{id:guid} y GET /api/irrigation?deviceId=...
+- GET /health/live y el hub
+  app.MapHub<IrrigationHub>("/hubs/irrigation").
+
+IrrigationHub exige la política irrigation.read y agrupa a los clientes en
+dashboard, device:{deviceId} y sector:{codigoSector}. JoinSector valida los
+claims de sector salvo para ADMIN. Emite irrigationUpdated,
+ReceiveIrrigationCountdown, ReceiveHardwareAck y
+ReceivePumpProtectionAlert.
+
+IrrigationControlService define GraciaDetencionManual = 5 minutos y el estado
+SuprimidaGraciaDetencion. FechaUltimaDetencionManualUtc se guarda en
+SectorRiego; una nueva detención reinicia la cuenta. La gracia bloquea solo
+las órdenes automáticas: el riego manual sigue siendo inmediato. Cuando ms-iot
+pide un riego automático dentro de ese plazo, la respuesta indica supresión y
+el servicio de IoT no marca la orden ni levanta una alerta. No se añadió una
+regla del tipo "si humedad es 0 no cerrar", porque eso rompería el contrato de
+cierre seguro.
+
+La protección de bomba usa por defecto dos válvulas simultáneas, 10 minutos
+de enfriamiento, 600 segundos de duración continua y 15 segundos de timeout de
+ACK. Los bloqueos se nombran PARADA_EMERGENCIA, LIMITE_VALVULAS,
+ENFRIAMIENTO, DURACION_MAXIMA y PROTECCION_BOMBA. Todas las órdenes de
+detención, incluida la emergencia, cierran aunque el FC-28 esté en 0%. Un
+SemaphoreSlim(1,1) en IrrigationOperationGate serializa las operaciones sobre
+el hardware.
+
+IrrigationSchedulerWorker corre cada segundo: primero ReconcileOnStartupAsync
+y después RunScheduledChecksAsync. Si vence FechaFinProgramadaActual publica
+CLOSE. Si el CLOSE fue enviado pero no llegó CLOSED, reintenta hasta
+MaxReintentosCierre=3 con backoff 15, 30 y 60 segundos y, al agotarlos, marca
+el sector en FalloHardware y libera el cupo. Si falla el ACK de apertura,
+marca TimeoutAck, publica un CLOSE forzado y registra el apagado para aplicar
+enfriamiento. HandleValveAckAsync exige ordenRiegoId para correlacionar;
+acepta OPENED/CLOSED y actionAck/action, y un ACK duplicado sin cambio de
+estado no vuelve a notificar. Los comandos MQTT se publican con QoS 1 y
+retain=false.
+
+Las tablas del esquema irrigation son sectores_riego, ordenes_riego,
+irrigation_actions y pump_config, con __ef_migrations_history. Las migraciones
+son 20261107190830_InitialCreate, 20261122180257_UpdateIrrigationSchema,
+20261128004604_AddIrrigationCloseRetry y
+20261129052910_AddManualStopCooldown, esta última ya aplicada en la base real.
+El sector SEC-01 tiene ID e40f1406-f5a8-472f-8dc9-7f6c70be2d6e y duración de
+300 segundos.
+
+Irrigation.Tests cubre ManualStopCooldownTests (sin detención no hay gracia,
+la gracia dura cinco minutos y una nueva detención la reinicia),
+IrrigationCloseRetryTests (backoff, timeout de ACK, cierre sin ACK, fallo de
+publicación, ACK sin correlación, parada de emergencia y reconciliación) e
+IrrigationActivityTests (ciclo del sector, bloqueo por mantenimiento,
+emergencia, límite de válvulas, enfriamiento y ACKs hasta Completada).
+
+Fuentes: backend/ms-irrigation/Irrigation.Api, Irrigation.Application/Services,
+Irrigation.Infrastructure/Background, Irrigation.Infrastructure/Messaging,
+Irrigation.Infrastructure/Persistence, tests/Irrigation.Tests,
+docker-compose.yml y docs/esp32-firmware-contract.md.

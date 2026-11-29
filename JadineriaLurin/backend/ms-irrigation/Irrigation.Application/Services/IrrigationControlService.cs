@@ -675,7 +675,8 @@ public sealed class IrrigationControlService : IIrrigationControlService
                 "OPEN",
                 duracion,
                 now,
-                Guid.NewGuid()), cancellationToken);
+                Guid.NewGuid(),
+                origen.ToString()), cancellationToken);
         }
         catch (Exception exception)
         {

@@ -1,0 +1,56 @@
+SERVICIO: api-gateway (entrada HTTP y WebSocket)
+============================================================
+
+El api-gateway es la fachada del sistema. Implementado con YARP sobre ASP.NET
+Core 8, escucha en el puerto 5000 y es el único proceso al que puede llamar el
+navegador. Su trabajo es enrutar, aplicar CORS con credenciales, limitar la
+tasa de peticiones, comprobar la salud de los clústeres y quitar la cabecera
+interna X-Internal-Service-Token de todo request entrante, para que un cliente
+externo no pueda suplantar la identidad de un microservicio.
+
+En docker-compose.yml se construye desde backend/api-gateway/Dockerfile, usa
+ASPNETCORE_URLS=http://+:5000 y publica "5000:5000". Recibe ALLOWED_ORIGINS
+con los orígenes http://localhost:3000 y http://localhost:5173 por defecto,
+más Cors__AllowedOrigins__0 y __1. El Dockerfile instala curl en la etapa
+final porque el healthcheck usa curl -fsS http://localhost:5000/health/live;
+se comprueba cada 15 segundos con 5 segundos de timeout, 5 reintentos y 15
+segundos de arranque. No tiene volúmenes ni límites de recursos declarados,
+pero sí depends_on de los siete microservicios con condition: service_healthy,
+de modo que no se considera listo hasta que todos lo están.
+
+La política CORS llamada Frontend reúne los orígenes de Cors:AllowedOrigins y
+de ALLOWED_ORIGINS, permite cualquier cabecera y método, habilita credenciales
+y expone Content-Disposition. Si no hay orígenes configurados cae a
+http://localhost:3000. El gateway llama a UseForwardedHeaders para respetar
+X-Forwarded-For y X-Forwarded-Proto, UseWebSockets para SignalR y
+UseRateLimiter antes de MapReverseProxy.
+
+El limitador define dos políticas. La política fixed permite 120 peticiones
+por minuto por dirección IP. La política auth-strict permite 20 por minuto y
+partitiona por auth:{ip}, para frenar intentos de login. Las respuestas
+rechazadas son 429 con un cuerpo {"error":"too_many_requests"} y cabecera
+Retry-After 10.
+
+Las rutas declaradas en appsettings.json son:
+- /api/auth/{**catch-all} → http://ms-auth:8001/, con política auth-strict.
+- /api/inventory/{**catch-all} → http://ms-inventory:8002/, política fixed.
+- /api/iot/{**catch-all} → http://ms-iot:8003/, con una transformación de
+  ruta que reescribe a /api/{**catch-all}. Por eso /api/devices directo da
+  404 y la ruta correcta es /api/iot/devices.
+- /api/irrigation/{**catch-all} → http://ms-irrigation:8004/.
+- /api/commercial/{**catch-all} → http://ms-commercial:8005/.
+- /api/services/{**catch-all} → http://ms-services:8006/.
+- /api/delivery/{**catch-all} → http://ms-delivery:8007/.
+- /hubs/iot/{**catch-all}, /hubs/irrigation/{**catch-all} y
+  /hubs/inventory/{**catch-all} hacia los hubs SignalR de ms-iot,
+  ms-irrigation y ms-inventory.
+
+Los tres hubs especifican Timeout "01:00:00" porque YARP rechaza el valor
+00:00:00, y todos los clústeres fijan HttpRequest.ActivityTimeout en 30
+segundos. Los endpoints de salud son GET /health, GET /health/live y
+GET /health/ready; este último comprueba los siete clústeres YARP consultando su
+health/live. No se encontró proyecto de pruebas específico para el gateway.
+
+Fuentes: backend/api-gateway/Program.cs, backend/api-gateway/appsettings.json,
+backend/api-gateway/Dockerfile, docker-compose.yml, docs/docker-deployment.md,
+docs/resilience-tests.md.

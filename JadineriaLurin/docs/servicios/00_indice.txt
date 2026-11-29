@@ -1,0 +1,42 @@
+INDICE: explicación detallada de los servicios de Jardinería Lurín Smart
+====================================================================
+
+Esta carpeta contiene un archivo de texto por servicio o componente del
+docker-compose.yml. Cada archivo explica la responsabilidad real, el nombre del
+contenedor, los puertos, las dependencias, los volúmenes, los healthchecks, las
+rutas y clases principales, las reglas de negocio y las pruebas que existen en
+el repositorio JadineriaLurin. No se inventó información: cada archivo cita al
+final las rutas de código y documentación consultadas.
+
+Aplicación y entrada
+  01_frontend.txt ............. SPA React/TypeScript servida por Nginx en :3000.
+  02_api-gateway.txt .......... YARP en :5000, CORS, rate limit, hubs SignalR.
+
+Microservicios backend (ASP.NET Core 8, puertos internos 8001-8007)
+  03_ms-auth.txt .............. Usuarios, roles, JWT de 60 min, revocación.
+  04_ms-inventory.txt ......... Productos, lotes, FEFO, mermas y evidencia.
+  05_ms-iot-monitoring.txt .... Telemetría MQTT, dispositivos, alertas y hub.
+  06_ms-irrigation.txt ........ Sectores, órdenes, gracia de 5 min y bomba.
+  07_ms-commercial.txt ........ Ventas, caja, SUNAT/OSE, PDF/XML/QR.
+  08_ms-services.txt .......... Catálogo, citas, proyectos, contratos y cuotas.
+  09_ms-delivery.txt .......... Órdenes, rutas, conductores y prueba de entrega.
+
+Infraestructura
+  10_postgres.txt ............. Motor primario, base lurin_smart y esquemas.
+  11_postgres-backup.txt ...... Motor independiente lurin_smart_backup.
+  12_db-backup-sync.txt ....... pg_dump + pg_restore cada 300 s.
+  13_redis.txt ................ Caché de jti revocados y fail-closed.
+  14_mosquitto.txt ............ Broker MQTT en :1883, LWT y QoS 1.
+
+Temas transversales
+  15_seguridad_y_sesion.txt ... JWT, introspección, token interno, inactividad.
+  16_build_and_test.txt ....... Script de restore/build/test del repositorio.
+
+El documento general "Explicacion_Jardineria_Lurin.txt", en este mismo
+Desktop, resume cómo se conectan todas estas piezas y explica el firmware del
+Arduino UNO y del ESP32 por bloques. Los ejemplos de comandos de la tercera
+app de ruedas no son una secuencia automática del firmware.
+
+Notas: los archivos son solo documentación. No se ejecutaron comandos
+destructivos de Docker ni se modificó el repositorio; secrets.h no se leyó ni
+se modificó. El usuario confirma y realiza los commit y push.

@@ -1,0 +1,47 @@
+SERVICIO: db-backup-sync (sincronización del respaldo)
+============================================================
+
+db-backup-sync es el contenedor que mantiene actualizada la base de respaldo.
+Usa la imagen postgres:16-alpine porque necesita las herramientas pg_dump,
+psql y pg_restore, pero no sirve ninguna petición ni publica puertos. Su
+entrypoint es /bin/sh /usr/local/bin/sync-backup.sh, un script montado desde
+docker/postgres/sync-backup.sh en modo de solo lectura.
+
+Arranca solo después de que postgres y postgres-backup estén healthy, porque
+declara depends_on con condition: service_healthy para ambos. No define un
+healthcheck propio: su "salud" se observa en los logs y en la frescura de la
+copia.
+
+Las variables que controlan el ciclo son PGHOST=postgres,
+BACKUP_HOST=postgres-backup, PGPORT=5432, PGUSER/PGPASSWORD desde .env,
+PRIMARY_DATABASE=lurin_smart, BACKUP_DATABASE=lurin_smart_backup y
+SYNC_INTERVAL_SECONDS=300. El script también tiene defaults internos
+equivalentes y fuerza un intervalo mínimo de 30 segundos si se configura un
+valor menor, para no saturar los motores.
+
+Cada ciclo hace cuatro cosas. Primero ejecuta pg_dump contra la primaria con
+formato personalizado (-Fc) y escribe /tmp/lurin_smart_snapshot.dump. Luego,
+antes de restaurar, termina las conexiones activas a la base de respaldo con
+una consulta pg_terminate_backend sobre pg_stat_activity,Using
+ON_ERROR_STOP=1 para que cualquier fallo detenga el paso. Después ejecuta
+pg_restore con --clean --if-exists --no-owner --no-privileges
+--single-transaction, de modo que la copia quede consistente y no herede
+propietarios ni privilegios de la primaria. Finalmente borra el archivo
+temporal y duerme el intervalo configurado.
+
+El manejo de errores es conservador. Si pg_dump falla porque la primaria no
+responde, el script registra "ERROR: la base primaria ... no responde; se
+conserva el respaldo actual" y omite ese ciclo: nunca borra una copia buena
+por no poder generar una nueva. Si falla pg_restore, registra un error y
+reintenta en el siguiente ciclo. Todo el script corre con set -eu.
+
+La consecuencia operativa es que el respaldo es un snapshot lógico, no una
+replicación instantánea. Si se detiene db-backup-sync, los microservicios
+siguen funcionando, pero el RPO crece indefinidamente hasta que se reanude;
+esto aparece como escenario R10 en docs/resilience-tests.md. Para promover la
+copia como base principal hay que detener este contenedor primero, para que
+no sobrescriba la base durante la operación.
+
+Fuentes: docker-compose.yml (servicio db-backup-sync),
+docker/postgres/sync-backup.sh, docs/docker-deployment.md,
+docs/resilience-tests.md.

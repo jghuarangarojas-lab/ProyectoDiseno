@@ -77,6 +77,7 @@ public sealed class MqttPublisher : IMqttPublisher, IValveCommandPublisher
             codigoSector = command.CodigoSector,
             action = "OPEN",
             durationSeconds = command.DurationSeconds,
+            origen = command.Origen,
             timestamp = command.TimestampUtc
         };
 

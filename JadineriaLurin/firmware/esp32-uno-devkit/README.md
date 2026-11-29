@@ -7,10 +7,10 @@ Esta carpeta deja listo el nodo físico para hablar con el stack local de Docker
 | Tema | Decisión |
 |---|---|
 | Microcontroladores | ESP32 DEVKIT V1 + Arduino UNO R3 |
-| Sensor | FC-28 en `A1` del UNO (sin DHT22). Calibración `950` seco / `400` húmedo |
+| Sensor | FC-28 en `A1` del UNO (sin DHT22). Calibración `1023` seco / `247` húmedo |
 | LDR | `A2`/`A3`: se conserva la navegación fototáctica original (el remoto solo toma prioridad mientras dura) |
-| Riego local | Histeresis 30%/45% conservada **solo como estado**; el relé lo manda el backend (`OPEN`/`CLOSE`) para no burlar el cooldown |
-| Relé | 5 V, un canal, en pin `8` del UNO, **HIGH enciende** |
+| Riego local | Histeresis 30%/45%: **cierre local al ≥45 % solo para `AutomaticoIoT`**. Una orden `ManualUsuario` riega aunque el FC-28 lea 100 %; la apertura sigue siendo solo por `OPEN` del backend para no burlar el cooldown |
+| Relé | 5 V, un canal, en pin `8` del UNO, **LOW enciende / HIGH apaga** (módulo inverso verificado) |
 | Ruedas | Driver MX1508: `IN3=2`, `IN4=3` (PWM), `IN2=4`, `IN1=5` (PWM). LDR original + prioridad remota |
 | Evasión | HC-SR04: `TRIG=6`, `ECHO=7`; freno a ≤ 20 cm, solo permite retroceder |
 | HMI | LCD I2C `0x27` 16x2, buzzer en `9`, LED RGB `R=10`, `G=11`, `B=12` |
@@ -120,7 +120,7 @@ Todos los GND deben estar unidos (incluida la fuente de los motores). El relé s
    - Port: el puerto COM que aparezca
 4. Abre `uno_relay_fc28/uno_relay_fc28.ino` y haz **Upload**.
 5. Desconecta el USB, **vuelve a conectar** los cables TX/RX del conversor.
-6. Al arrancar, el UNO deja el relé en `LOW` (apagado) y avisa con `MSG,UNO listo...`.
+6. Al arrancar, el UNO deja el relé en `HIGH` (apagado en este módulo inverso) y avisa con `MSG,UNO listo...`.
 
 ---
 
@@ -181,6 +181,7 @@ $payload = @{
   codigoSector    = 'SEC-01'
   action          = 'OPEN'
   durationSeconds = 5
+  origen          = 'ManualUsuario'
   timestamp       = (Get-Date).ToUniversalTime().ToString('o')
 } | ConvertTo-Json -Compress
 
@@ -190,7 +191,8 @@ docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -t 'vivero/valvulas/
 Observa en el monitor del ESP32:
 
 ```text
-OPEN enviado al UNO: orden=... duración=5 s
+OPEN enviado al UNO: orden=... duración=5 s origen=ManualUsuario
+MSG,valvula OPEN 5s (fail-safe local, origen=ManualUsuario)
 ACK publicado: OPENED orden=... relay=ON
 ACK publicado: CLOSED orden=... relay=OFF
 ```
@@ -293,8 +295,13 @@ sudo systemctl enable --now docker
 
 ```bash
 VITE_API_GATEWAY_URL=http://IP_PUBLICA:5000
-ALLOWED_ORIGINS=http://IP_PUBLICA
+ALLOWED_ORIGINS=http://IP_PUBLICA:3000
+CORS_ALLOWED_ORIGIN_0=http://IP_PUBLICA:3000
 ```
+
+> El frontend se sirve en `:3000`, por lo que ese puerto debe aparecer en los
+> orígenes CORS. `deploy-cloud.sh` valida esto antes de construir. Para el paso
+> final en Azure con Fedora, ver `docs/azure-fedora-final-action.md`.
 
 5. Abrir puertos:
 
@@ -311,7 +318,7 @@ sudo firewall-cmd --reload
 docker compose --env-file .env up -d
 ```
 
-7. Cambiar `MQTT_BROKER_IP` en `secrets.h` a la IP pública y regrabar el ESP32.
+7. Paso final (Azure con Fedora): cambiar `MQTT_BROKER_IP` en `secrets.h` a la IP pública o DNS de la VM Fedora y regrabar el ESP32. El runbook completo está en `docs/azure-fedora-final-action.md`. `secrets.h` es local y está ignorado por Git: **no se copia al servidor**; se genera desde `secrets.example.h`.
 
 > Antes de exponer MQTT a Internet hay que poner contraseña en Mosquitto (`allow_anonymous false` + `password_file`). No dejar el broker anónimo público.
 
@@ -325,9 +332,11 @@ docker compose --env-file .env up -d
 | El UNO da error con `printf` | AVR no tiene `Serial.printf` ni `snprintf` | El sketch usa solo `Serial.print`/`LCD.print`; no reintroducir `printf` en el UNO (en el ESP32 sí es válido) |
 | ESP32 no enciende | Falta su cable USB; el conversor no lo alimenta | Conectar ESP32 por USB y elegir su COM |
 | No aparece `DATA,...` | FC-28 mal cableado o AOUT en otro pin | VCC 5V, GND común, AOUT → A1 |
+| El porcentaje de humedad no coincide | Calibración `1023` seco / `247` húmedo no ajustada | Mira `DATA,<raw>,<pct>` en aire y en agua; ajusta `SOIL_DRY_RAW`/`SOIL_WET_RAW` en el UNO y en `secrets.example.h` |
+| El relé hace clic pero la bomba no gira | El FC-28 lee ≥45 % y el cierre local se come la orden automática | Envía `origen: 'ManualUsuario'` en el payload MQTT; el UNO mostrará `origen=ManualUsuario` y respetará la duración. El cierre por humedad sigue activo solo para `AutomaticoIoT` |
 | MQTT no conecta | IP del broker equivocada | `Test-NetConnection IP -Port 1883` y corrige `secrets.h` |
 | Telemetría no aparece en `ms-iot` | JSON incompleto | El payload debe traer los 8 campos; revisa el monitor del ESP32 |
-| Relé no apaga | Lógica inversa del módulo | Tu módulo es HIGH-enciende; invierte `HIGH`/`LOW` en el UNO si cambias de módulo |
+| Relé no apaga o arranca solo | Lógica del módulo | Este sketch usa **LOW enciende / HIGH apaga**. Si tu módulo es HIGH-enciende, invierte `RELE_ON`/`RELE_OFF` en el UNO |
 | Se reinicia el ESP32 | Watchdog por falta de actividad | Revisa WiFi/MQTT; el watchdog es una red de seguridad |
 | Las ruedas no responden | Tercera app publica en otro tópico o `direction` en minúsculas | Publica en `vivero/robot/ESP32-01/cmd`; el ESP32 normaliza la dirección |
 | Llega `BLOQUEADO` siempre | HC-SR04 midiendo ≤ 20 cm (o cableado TRIG/ECHO invertido) | Revisa `TRIG=6`, `ECHO=7` y el monitor del ESP32 (`Estado robot publicado`) |

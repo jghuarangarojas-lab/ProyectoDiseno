@@ -22,13 +22,42 @@ if grep -q "TU_IP_PUBLICA" .env; then
   echo "[ERROR] El archivo .env aún contiene 'TU_IP_PUBLICA'."
   echo "        Reemplázalo por la IP pública o dominio real del servidor."
   echo "        Ejemplo: VITE_API_GATEWAY_URL=http://203.0.113.10:5000"
-  echo "                 ALLOWED_ORIGINS=http://203.0.113.10"
+  echo "                 ALLOWED_ORIGINS=http://203.0.113.10:3000"
+  echo "                 CORS_ALLOWED_ORIGIN_0=http://203.0.113.10:3000"
   exit 1
 fi
 
-if grep -Eq "CAMBIAR_PASSWORD_POSTGRES|CAMBIAR_A_UNA_CLAVE_LARGA_Y_SECRETA" .env; then
-  echo "[WARN] Se detectaron credenciales/secretos de ejemplo en .env."
-  echo "       Recomendado: reemplazarlos antes de un despliegue real."
+if grep -Eq "CAMBIAR_|DEV_SECRET_KEY|DEV_INTERNAL_SERVICE_TOKEN|=postgre$" .env; then
+  echo "[ERROR] Quedan secretos de ejemplo o valores de desarrollo en .env."
+  echo "        Reemplaza POSTGRES_PASSWORD, JWT_SECRET_KEY, INTERNAL_SERVICE_TOKEN y el resto de CAMBIAR_*."
+  exit 1
+fi
+
+for var in VITE_API_GATEWAY_URL FRONTEND_RESET_PASSWORD_URL ALLOWED_ORIGINS CORS_ALLOWED_ORIGIN_0; do
+  value="$(grep -E "^${var}=" .env | head -n 1 | cut -d= -f2- || true)"
+  if [ -z "$value" ] || printf '%s' "$value" | grep -Eq 'localhost|127\.0\.0\.1|TU_IP_PUBLICA'; then
+    echo "[ERROR] $var debe apuntar a la IP/dominio público real (no localhost)."
+    exit 1
+  fi
+done
+
+for var in ALLOWED_ORIGINS CORS_ALLOWED_ORIGIN_0 FRONTEND_RESET_PASSWORD_URL; do
+  value="$(grep -E "^${var}=" .env | head -n 1 | cut -d= -f2- || true)"
+  if ! printf '%s' "$value" | grep -q ':3000'; then
+    echo "[ERROR] $var debe incluir el puerto :3000 del frontend."
+    exit 1
+  fi
+done
+
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "[ERROR] Se necesita Docker Engine con el plugin 'docker compose' (v2)."
+  echo "        En Fedora: sudo dnf install -y moby-engine docker-compose-plugin"
+  exit 1
+fi
+
+if ! docker compose config -q; then
+  echo "[ERROR] 'docker compose config' no validó la configuración."
+  exit 1
 fi
 
 echo "[deploy-cloud] Construyendo frontend (sin caché) para inyectar VITE_API_GATEWAY_URL..."
@@ -42,4 +71,4 @@ docker compose ps
 
 echo "[deploy-cloud] Despliegue iniciado. Verifica:"
 echo "  - Frontend:    http://<IP_PUBLICA>:3000"
-echo "  - API Gateway: http://<IP_PUBLICA>:5000/health"
+echo "  - API Gateway: http://<IP_PUBLICA>:5000/health/live"

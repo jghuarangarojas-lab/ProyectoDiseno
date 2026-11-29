@@ -1,0 +1,53 @@
+SERVICIO: postgres (base de datos primaria)
+============================================================
+
+Este contenedor es el motor PostgreSQL que usan los siete microservicios para
+guardar toda la información del sistema. No es una base por servicio: hay una
+única base llamada lurin_smart y dentro de ella se separan los dominios con
+esquemas: auth, inventory, iot, irrigation, commercial, services y delivery.
+Así, cada microservicio trabaja en "su" esquema mediante Entity Framework Core,
+pero comparten motor, transacciones y mecanismo de respaldo.
+
+En docker-compose.yml el servicio se declara con la imagen postgres:16-alpine
+y el nombre de contenedor postgres. Hereda la política común de reinicio
+(unless-stopped) y la red lurin_network. No publica puertos al equipo host:
+solo expone el 5432 dentro de la red, de modo que los microservicios lo
+resuelven por el nombre DNS "postgres:5432". Esta decisión evita que la base
+quede accesible desde la Wi-Fi o desde Internet.
+
+El arranque recibe POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB y
+POSTGRES_PORT desde .env, con valores por defecto postgres/postgre/postgres/5432.
+El estado se guarda en el volumen con nombre postgres_data, montado en
+/var/lib/postgresql/data. Por eso un reinicio del contenedor conserva los
+datos; solo se perderían si se eliminara deliberadamente el volumen, acción
+que no se realiza sin confirmación explícita.
+
+Además del volumen, se monta el script docker/postgres/init-databases.sql en
+/docker-entrypoint-initdb.d/00-init-databases.sql con modo de solo lectura.
+PostgreSQL lo ejecuta automáticamente la primera vez que el volumen está vacío.
+El script es idempotente: comprueba si la base existe antes de crearla y usa
+CREATE DATABASE lurin_smart ENCODING 'UTF8' TEMPLATE template0; después crea
+también lurin_smart_backup y, conectándose a ambas, ejecuta CREATE SCHEMA IF
+NOT EXISTS para los siete esquemas. Conviene recordar que este script se monta
+solo en este contenedor: el motor de respaldo es independiente y se puebla
+mediante pg_restore, no con este archivo.
+
+La salud se comprueba con pg_isready contra la base indicada por POSTGRES_DB,
+cada 10 segundos, con 5 segundos de timeout, 10 reintentos y 10 segundos de
+arranque. Los microservicios no arrancan hasta que este healthcheck pasa,
+porque declaran depends_on con condition: service_healthy.
+
+Este motor participa también en el mecanismo de conmutación. Cada microservicio
+recibe dos cadenas de conexión: DatabaseFailover__PrimaryConnection apunta a
+postgres/lurin_smart y DatabaseFailover__BackupConnection apunta a
+postgres-backup/lurin_smart_backup. El monitor DatabaseFailoverMonitor revisa
+la primaria cada 15 segundos; si falla y el respaldo responde, las nuevas
+peticiones se atienden desde el respaldo. No hay retorno automático para evitar
+que las dos bases divergan; la promoción definitiva es una operación manual
+documentada en docs/docker-deployment.md. Cuando ningún motor responde, el
+middleware UseDatabaseFailover devuelve 503 con el código DATABASE_UNAVAILABLE
+y sin detalles internos.
+
+Fuentes: docker-compose.yml (servicio postgres y anclas de entorno),
+docker/postgres/init-databases.sql, docs/docker-deployment.md,
+docs/resilience-tests.md.

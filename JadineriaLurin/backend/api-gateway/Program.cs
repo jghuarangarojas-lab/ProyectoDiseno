@@ -1,3 +1,4 @@
+using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -117,11 +118,37 @@ foreach (var cluster in builder.Configuration.GetSection("ReverseProxy:Clusters"
         tags: ["ready"]);
 }
 
+// Solo se confía en X-Forwarded-* cuando se declaran proxies de confianza.
+// Sin reverse proxy, RemoteIpAddress es la fuente real para el rate limiting.
+var trustedProxyValues = (builder.Configuration["TRUSTED_PROXY_IPS"] ?? string.Empty)
+    .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownNetworks.Clear();
     options.KnownProxies.Clear();
+
+    if (trustedProxyValues.Length == 0)
+    {
+        options.ForwardedHeaders = ForwardedHeaders.None;
+        return;
+    }
+
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var value in trustedProxyValues)
+    {
+        var parts = value.Split('/');
+        if (parts.Length == 2 &&
+            IPAddress.TryParse(parts[0], out var networkAddress) &&
+            int.TryParse(parts[1], out var prefixLength))
+        {
+            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(networkAddress, prefixLength));
+        }
+        else if (IPAddress.TryParse(value, out var address))
+        {
+            options.KnownProxies.Add(address);
+        }
+    }
 });
 
 var app = builder.Build();

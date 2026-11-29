@@ -499,12 +499,22 @@ void handleValveCommand(const char *payload)
     char action[16] = "";
     char orderId[48] = "";
     char commandId[48] = "";
+    char origen[24] = "";
     long durationSeconds = 0;
 
     extractJsonString(payload, "action", action, sizeof(action));
     extractJsonString(payload, "ordenRiegoId", orderId, sizeof(orderId));
     extractJsonString(payload, "commandId", commandId, sizeof(commandId));
+    extractJsonString(payload, "origen", origen, sizeof(origen));
     extractJsonLong(payload, "durationSeconds", &durationSeconds);
+
+    // Solo se aceptan los valores exactos de OrigenOrden. Si el backend es
+    // antiguo y no envía el campo, se usa AutomaticoIoT: así el UNO mantiene
+    // su cierre local por humedad y no se abre una válvula por defecto.
+    if (strcmp(origen, "ManualUsuario") != 0)
+    {
+        snprintf(origen, sizeof(origen), "%s", "AutomaticoIoT");
+    }
 
     char sector[48] = "";
     extractJsonString(payload, "codigoSector", sector, sizeof(sector));
@@ -522,9 +532,10 @@ void handleValveCommand(const char *payload)
         {
             seconds = (long)(VALVE_MAX_DURATION_MS / 1000UL);
         }
-        snprintf(line, sizeof(line), "OPEN,%s,%s,%ld", orderId, commandId, seconds);
+        snprintf(line, sizeof(line), "OPEN,%s,%s,%ld,%s", orderId, commandId, seconds, origen);
         sendToUno(line);
-        Serial.printf("OPEN enviado al UNO: orden=%s duración=%ld s\n", orderId, seconds);
+        Serial.printf("OPEN enviado al UNO: orden=%s duración=%ld s origen=%s\n",
+                      orderId, seconds, origen);
         return;
     }
 

@@ -1,0 +1,59 @@
+SERVICIO: ms-services (catálogo de servicios, citas y proyectos)
+============================================================
+
+ms-services concentra los servicios de jardinería y paisajismo que no deben
+competir con el punto de venta: catálogo de servicios, citas de mantenimiento,
+proyectos con propuesta y aprobación de diseño, archivos técnicos y renders
+3D, contratos, firma, cuotas de pago y PDF del contrato. La consulta de
+precios al inventario es opcional y solo se usa cuando el proyecto no trae un
+precio de referencia.
+
+El contenedor ms-services escucha en 8006, se construye desde
+backend/ms-services/Dockerfile y hereda las anclas JWT y de plataforma. Tiene
+Integrations__Inventory__Enabled="false" por defecto y la ruta de precio
+/api/inventory/products/{id}/price. Depende de postgres, postgres-backup,
+ms-auth, ms-inventory y ms-commercial, monta services_storage en /app/storage
+y usa límites de 0,50 CPU y 512 MB. El healthcheck es TCP a 8006.
+
+Las rutas son:
+- AppointmentsController: GET y POST /api/services/appointments y
+  PATCH /api/services/appointments/{id:guid}/status.
+- CatalogController: GET /api/services/catalog.
+- ProjectsController: GET y POST /api/services/projects,
+  GET /api/services/projects/{id:guid},
+  PATCH /api/services/projects/{id:guid}/proposal,
+  POST /api/services/projects/{id:guid}/approve-design,
+  POST y GET /api/services/projects/{id:guid}/files,
+  POST /api/services/projects/{id:guid}/contract/sign,
+  POST /api/services/projects/{id:guid}/installments,
+  PATCH /api/services/installments/{cuotaId:guid}/pay y
+  GET /api/services/projects/{id:guid}/contract/pdf.
+- HealthController: GET /health/live.
+- Archivos estáticos en FileStorage.BaseUrl=/api/services/files, servidos
+  desde storage.
+
+ProyectoService limita los archivos técnicos a 25 MB, la firma a 5 MB y el
+controlador a 30 MB. Acepta .png, .jpg, .jpeg, .webp, .pdf, .dwg y .dxf;
+Render3D solo admite imágenes. TechnicalFileValidator comprueba extensión y
+bytes mágicos. SetInstallmentsAsync rechaza reemplazar el cronograma si ya
+hay una cuota pagada. SignContractAsync guarda el PDF firmado, calcula su
+SHA256 y toma la IP del header X-Forwarded-For que envía el controlador.
+CitaService detecta conflictos de horario con GetConflictingAppointmentAsync
+y normaliza las fechas a UTC. ServicioCatalogoService solo pide el precio a
+inventario cuando PrecioReferencial <= 0 y, si falla la integración, sigue de
+forma tolerante. ContractPdfService genera el PDF del contrato y DbSeeder
+carga el catálogo y proyectos de demostración.
+
+El esquema services tiene citas_mantenimiento, servicios_catalogo,
+proyectos_paisajismo, archivos_tecnicos, contratos y cuotas_pago, con índices
+únicos en código de proyecto y en contratos.proyecto_id. La migración
+20261114230222_InitialCreate crea estas tablas.
+
+MsServices.Tests contiene CitaMantenimientoTests, CitaServiceTests,
+ContractPdfServiceTests, DbSeederTests, ProyectoPaisajismoTests y
+ProyectoServiceTests. Cubren conflictos y normalización de citas, la entidad
+de proyecto, validación de archivos, generación del PDF de contrato, cuotas y
+el seeder.
+
+Fuentes: backend/ms-services/src/MsServices.Api, MsServices.Application,
+MsServices.Infrastructure, tests/MsServices.Tests y docker-compose.yml.

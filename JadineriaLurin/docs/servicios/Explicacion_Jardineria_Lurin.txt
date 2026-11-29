@@ -1,0 +1,240 @@
+JARDINERIA LURIN SMART - COMO FUNCIONAN SUS SERVICIOS Y SU FIRMWARE
+====================================================================
+Documento de explicacion en prosa. Describe el stack desplegado con Docker,
+la ruta que siguen los datos y el papel de cada bloque del firmware del
+Arduino UNO y del ESP32. Corresponde al estado actual del repositorio
+JadineriaLurin.
+
+
+1. VISION GENERAL
+--------------------------------------------------------------------
+El proyecto es una aplicacion web de invernadero que combina gestion
+comercial, inventario, entregas, reportes y control fisico de riego con un
+robot pequeno. Todo corre en contenedores Docker dentro de una red privada
+llamada lurin_network. Solo tres puertos se publican al exterior: el 3000
+para la interfaz web, el 5000 para la API y el 1883 para el broker MQTT,
+que necesitan alcanzar los ESP32 fisicos de la red local. El resto de los
+servicios escuchan en puertos internos 8001 a 8007 y no son accesibles
+directamente desde fuera.
+
+La idea central es que la aplicacion web no habla con el hardware: habla
+con los microservicios, y estos publican o reciben mensajes MQTT. El ESP32
+es el puente entre ese mundo MQTT y el Arduino UNO, que es quien tiene
+conectados los sensores, el rele de la bomba, el driver de las ruedas, la
+pantalla, el zumbador y el LED RGB. Asi, la logica de negocio vive en C#
+sobre .NET 8 y la logica fisica vive en los microcontroladores.
+
+
+2. SERVICIOS Y TECNOLOGIAS
+--------------------------------------------------------------------
+El frontend esta escrito en React con TypeScript y Vite, y se sirve
+compilado mediante Nginx en el contenedor frontend, en el puerto 3000. El
+usuario inicia sesion, consulta el centro de control, ve telemetria en
+tiempo real y envia ordenes de riego o de robot. Las actualizaciones en
+vivo llegan por SignalR/WebSockets a traves del gateway, de modo que la
+pantalla se refresca sin recargar la pagina.
+
+Delante de los microservicios esta api-gateway, implementado con YARP, en
+el puerto 5000. Es el unico punto de entrada HTTP: aplica CORS, revisa el
+token JWT, enruta cada peticion al microservicio correspondiente y expone
+un endpoint de salud. El gateway reescribe las rutas, por ejemplo las
+peticiones /api/iot/{...} hacia el servicio de IoT, y por eso las rutas
+que se prueban desde fuera no son las mismas que los nombres internos de
+los contenedores.
+
+Los siete microservicios backend son aplicaciones ASP.NET Core 8 en C#.
+ms-auth, en el puerto 8001, gestiona usuarios, roles, inicio de sesion,
+restablecimiento de contrasena y emision de tokens JWT con duracion de 60
+minutos. Tambien publica en Redis los identificadores de token revocados
+para que los demas servicios los consulten rapidamente; si Redis falla,
+la validacion se hace por introspeccion contra ms-auth y se cierra el
+acceso antes que permitir un token dudoso. ms-inventory, en el 8002,
+administra productos, stock y movimientos con logica FEFO, y guarda archivos
+en su propio volumen. ms-iot, en el 8003, recibe la telemetria MQTT, mantiene
+el estado de los dispositivos, detecta nodos desconectados despues de 45
+segundos sin senal, evalua las reglas de humedad y avisa en tiempo real.
+ms-irrigation, en el 8004, administra sectores, ordenes de riego,cupo de
+la bomba, enfriamiento, temporizadores fisicos y la supresion automatica de
+5 minutos posterior a una detencion manual o de emergencia. ms-commercial,
+en el 8005, cubre ventas, comprobantes, integracion con SUNAT/OSE y
+generacion de PDF. ms-services, en el 8006, concentra reportes y otras
+utilidades que no deben competir con el punto de venta. ms-delivery, en el
+8007, gestiona entregas y logistica. Cada uno tiene su healthcheck, sus
+limites de CPU y memoria y sus propios volumenes de almacenamiento.
+
+La persistencia esta en PostgreSQL 16. Hay una instancia primaria con la
+base lurin_smart y esquemas separados por dominio: auth, inventory, iot,
+irrigation, commercial, services y delivery. Cada microservicio usa Entity
+Framework Core y aplica sus migraciones al arrancar. Existe ademas una
+instancia independiente, postgres-backup, con la base lurin_smart_backup;
+el contenedor db-backup-sync copia la base principal hacia la de respaldo
+cada 300 segundos. Los microservicios conocen ambas cadenas de conexion y
+pueden conmutar a la instancia de respaldo si la primaria falla de forma
+sostenida. Redis 7 se usa como cache de revocacion de JWT y Mosquitto 2
+como broker MQTT. Mosquitto publica un ultimo testamento por dispositivo
+para avisar cuando un ESP32 se desconecta de forma abrupta.
+
+
+3. RUTA DE LOS DATOS
+--------------------------------------------------------------------
+El flujo tipico de una accion del usuario comienza en el navegador. El
+frontend llama al gateway con un token JWT. El gateway valida la sesion y
+reenvia la peticion al microservicio dueno del recurso. El microservicio
+ejecuta su regla de negocio, escribe o lee en PostgreSQL mediante Entity
+Framework Core, publica un evento SignalR y devuelve la respuesta. Si la
+orden afecta al riego, ms-irrigation publica un mensaje MQTT en
+vivero/valvulas/{codigoSector}/cmd con la accion OPEN o CLOSE, el
+ordenRiegoId, el commandId y la duracion en segundos. Ese mensaje viaja por
+Mosquitto hasta el ESP32, que lo pasa al UNO por el puerto serie. Cuando el
+rele cambia de estado, el UNO responde con un ACK, el ESP32 lo publica en
+vivero/valvulas/{codigoSector}/ack y ms-irrigation lo usa para confirmar la
+orden y evitar ACK duplicados. Si el ACK de apertura no llega, el backend
+fuerza el cierre; si el de cierre falla, reintenta con backoff. En el
+dispositivo existe ademas un temporizador fisico de 15 minutos que cierra
+el rele aunque desaparezca el WiFi o el broker.
+
+La telemetria sigue el camino inverso. El sensor FC-28 entrega una lectura
+analogica al UNO, que la promedia y la convierte en porcentaje con la
+calibracion de 1023 para aire seco y 247 para sustrato humedo, medida con el
+modulo real. El UNO
+escribe por serie una linea DATA,<lectura cruda>,<porcentaje> cada 2
+segundos. El ESP32 la valida, comprueba que los valores de temperatura,
+humedad de aire, bateria y voltaje configurados como constantes esten en
+rango, y publica un JSON en vivero/telemetria/ESP32-01. El worker MQTT de
+ms-iot suscribe ese topico, guarda el registro, actualiza el dispositivo y
+dispara el evento en tiempo real hacia el frontend. Cuando la humedad es
+baja en tres lecturas consecutivas, ms-iot llama por HTTP a ms-irrigation
+para pedir un riego automatico. Tras una detencion manual, ms-irrigation
+responde con estado SuprimidaGraciaDetencion durante 5 minutos; ms-iot
+reconoce esa respuesta, no marca la orden como solicitada y no genera
+ninguna alerta. De este modo un sensor en aire seco que marca 0% no vuelve
+a abrir la valvula a los segundos. El riego manual desde la app, en cambio,
+no respeta esa gracia y sigue siendo inmediato.
+
+El UNO conserva ademas la histeresis original 30%/45%, pero con una decision
+de negocio precisa: el cierre local al 45% se aplica solo a los riegos
+AutomaticoIoT. Cuando el usuario pulsa riego manual, el backend publica el
+campo origen=ManualUsuario, el ESP32 lo reenvia por serie como quinto campo de
+OPEN y el UNO riega durante toda la duracion aunque el FC-28 lea 100%. Asi se
+evitaba el problema observado: el relé respondia a la app pero la bomba no
+giraba porque el cierre local enviaba CLOSED 20 ms despues de OPEN. La
+apertura local por humedad sigue desactivada para no burlar los 5 minutos de
+gracia. El modulo de rele instalado es de logica inversa: LOW enciende y HIGH
+apaga.
+
+El robot tiene un tercer flujo, separado del backend. La aplicacion de
+control remoto de ruedas publica un JSON en vivero/robot/ESP32-01/cmd. El
+ESP32 lo traduce a una linea WHEELS por serie y el UNO mueve el driver
+MX1508. El UNO devuelve WACK con el resultado y el ESP32 lo publica en
+vivero/robot/ESP32-01/ack.ademas, cada 2 segundos publica en
+vivero/robot/ESP32-01/status la distancia medida, si hay obstaculo, el
+estado de navegacion, la sugerencia de riego local y las lecturas de los
+LDR. El backend no consume estos ultimos topicos: estan pensados para la
+tercera app y para depuracion.
+
+
+4. EXPLICACION POR BLOQUES DEL FIRMWARE
+--------------------------------------------------------------------
+Los archivos estan en JadineriaLurin/firmware/esp32-uno-devkit/. El sketch
+esp32_mqtt/esp32_mqtt.ino corre en el ESP32 DevKit V1 y el sketch
+uno_relay_fc28/uno_relay_fc28.ino corre en el Arduino UNO R3. Se
+comunican por Serial2 a 9600 baudios mediante un conversor de nivel de 3,3
+a 5 voltios: RX2 del ESP32 es GPIO16 y TX2 es GPIO17, conectados a los pines
+1 y 0 del UNO. Las credenciales de WiFi y la identidad del nodo estan en
+secrets.h, que el usuario completa localmente y no debe compartirse.
+
+BLOQUE A. Conectividad del ESP32. En setup() el ESP32 abre el monitor serie
+a 115200, configura Serial2, construye los nombres de los topicos del robot
+a partir del DEVICE_CODE y registra el ultimo testamento LWT. Despues
+inicia WiFi en modo estacion y al cliente MQTT asincrono con keepalive de
+30 segundos y cleanSession en falso, para conservar suscripciones. Si WiFi
+o MQTT caen, reintenta con backoff exponencial limitado a 30 segundos. Al
+conectarse se suscribe al topico de valvulas y al topico de comandos del
+robot, ambos con QoS 1. El bucle principal solo lee el enlace serie, revisa
+reconexiones y manda PING al UNO cada 5 segundos. Si no hay actividad ni
+telemetria durante 5 minutos, cierra el rele y reinicia el ESP32.
+
+BLOQUE B. Lectura del enlace serie en el ESP32. La funcion getLine() lee
+byte a byte hasta encontrar el salto de linea y devuelve una linea completa;
+con DEBUG_UNO_BYTES en 1 imprime cada byte en hexadecimal para diagnosticar
+el enlace. handleUnoLine() interpreta los mensajes del UNO: MSG solo se
+muestra por el monitor, PONG actualiza la actividad, DATA publica la
+telemetria del FC-28, ACK publica el estado del rele, WACK publica el
+resultado de un comando de ruedas y ROBOT publica la distancia, el
+obstaculo y el estado de la navegacion. Las lineas desconocidas se imprimen
+tambien en hexadecimal. La MAC se formatea con colones porque el backend
+exige ese formato exacto.
+
+BLOQUE C. Comandos MQTT hacia el hardware. handleValveCommand() lee action,
+ordenRiegoId, commandId, codigoSector y durationSeconds del JSON. Ignora
+comandos de otro sector, limita la duracion al maximo configurado y envia
+OPEN,<orden>,<command>,<segundos> o CLOSE,<orden>,<command> al UNO. La
+apertura nunca consulta la humedad: el cooldown se aplica en el backend,
+no en el firmware. handleRobotCommand() hace lo propio con el JSON de la
+tercera app: exige action MOVE o STOP, valida la direccion entre ADVANCE,
+REVERSE, LEFT y RIGHT, limita velocidad de 0 a 255 y duracion de 100 a
+15000 milisegundos, y sustituye comas o espacios del commandId por guiones
+bajos para no romper el protocolo serie.
+
+BLOQUE D. Sensores y navegacion del UNO. El FC-28 esta en A1 y se promedia
+cinco lecturas; los LDR originales estan en A2 y A3; el HC-SR04 usa TRIG en
+el pin 6 y ECHO en el 7. La navegacion conserva la logica del proyecto
+original: si ambos LDR estan por debajo de 250 el robot descansa; si la
+diferencia de luz es menor o igual que 60 avanza; si el izquierdo recibe mas
+luz gira a la izquierda y, en caso contrario, a la derecha. Con un obstaculo
+a 20 centimetros o menos se detiene, espera 200 milisegundos, gira a la
+derecha 400 milisegundos y vuelve a parar. Esa secuencia es la evasion
+original, implementada con milisegundos en lugar de delays para no bloquear
+la telemetria. El mando remoto de ruedas solo toma prioridad mientras dura
+la orden; al vencer el tiempo o llegar STOP, la navegacion por LDR se
+reanuda sola. Con obstaculo presente, el HC-SR04 puede frenar incluso una
+orden remota y solo permite retroceder.
+
+BLOQUE E. Driver de ruedas. El MX1508 usa IN3 en el pin 2, IN4 en el 3,
+IN2 en el 4 e IN1 en el 5. Los pines 3 y 5 son PWM: uno fija la direccion y
+el otro regula la velocidad. Con velocidad maxima se reproduce exactamente
+el sentido de giro del sketch original. Las cuatro funciones avanzar,
+girarIzquierda, girarDerecha y detenerMotores se mantienen como en el
+proyecto inicial, pero ahora reciben una velocidad. Mientras el rele de
+riego esta activo, el robot no se mueve, tambien como en el original.
+
+BLOQUE F. Rele y seguridad. El rele de 5 voltios esta en el pin 8 y HIGH
+enciende. Solo obedece OPEN y CLOSE del backend; la histeresis original de
+30 y 45 por ciento se calcula para mostrarla en el LCD y publicarla como
+riegoLocalSugerido, pero no acciona el rele. Esto es importante porque, si
+la logica local volviera a cerrar el rele con un FC-28 en aire seco, se
+burlaria el cooldown de 5 minutos acordado en el backend. Al recibir OPEN
+el UNO arma su temporizador local de 15 minutos y publica el ACK OPENED. Al
+cerrar, publica CLOSED. Si falta el PING del ESP32 durante 15 segundos,
+cierra el rele y para los motores.
+
+BLOQUE G. Interfaz humana. El LCD I2C en direccion 0x27 muestra en la
+primera linea la humedad y el estado de la bomba, y en la segunda el estado
+de navegacion y la distancia. El LED RGB en los pines 10, 11 y 12 se pone
+en rojo con obstaculo, en azul mientras riega, en verde intermitente con
+mando remoto y en verde fijo con navegacion automatica. El zumbador en el
+pin 9 genera un pitido corto con obstaculo o al aceptar una orden; se
+conmuta por milisegundos en lugar de tone(), para no interferir con el PWM
+de los motores. El sketch del UNO no usa printf ni snprintf porque el AVR
+no los proporciona: toda la salida se hace con Serial.print y lcd.print.
+El ESP32, en cambio, si puede usar Serial.printf.
+
+BLOQUE H. Constantes documentadas y secretos. No hay DHT22 ni sensor de
+bateria. Los campos temperaturaAire, humedadAire, bateriaPorcentaje y
+voltajeBateria son valores de referencia definidos en secrets.example.h y
+se publican para cumplir el contrato del backend, pero no son mediciones
+reales. El archivo secrets.h contiene el SSID, la contrasena de WiFi, la IP
+del broker, el DEVICE_CODE y el CODIGO_SECTOR; esta ignorado por Git y lo
+completa el usuario en su equipo. La calibracion del FC-28 debe ajustarse
+tanto en secrets.example.h como en el sketch del UNO.
+
+
+5. CIERRE
+--------------------------------------------------------------------
+En conjunto, el sistema mantiene separadas tres responsabilidades: la app
+web decide que hacer y muestra el resultado, los microservicios aplican las
+reglas y guardan la informacion, y el par ESP32/UNO ejecuta fisicamente las
+ordenes y devuelve telemetria. El MQTT es el pegamento entre esos mundos, y
+los mecanismos de ACK, temporizadores locales, watchdogs y cooldown existen
+para que un fallo de red no deje una valvula abierta ni permita que una
+lectura de 0 por ciento reabra el riego justo despues de haberlo detenido.

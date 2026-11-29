@@ -1,0 +1,35 @@
+SERVICIO: redis (caché de revocación de sesiones)
+============================================================
+
+Redis es la pieza que permite revocar un token JWT de forma inmediata sin
+esperar a que expire. Los siete microservicios emiten tokens con una duración
+de 60 minutos (Jwt__ExpirationMinutes=60), pero si un usuario cierra sesión,
+cambia de rol o se inhabilita, hay que invalidar su token antes. ms-auth escribe
+el identificador jti revocado en Redis y los demás servicios lo consultan en
+cada petición.
+
+El contenedor usa redis:7-alpine con el comando redis-server --appendonly yes,
+así que la persistencia se guarda en el volumen redis_data montado en
+/var/lib/redis/data. No publica puertos al host; solo expone 6379 en
+lurin_network. La dirección se distribuye como REDIS_CONNECTION=redis:6379
+tanto en .env.example como en el valor por defecto de
+PlatformSecurity__RedisConnectionString.
+
+La salud se verifica con redis-cli ping cada 10 segundos, con timeout de
+3 segundos, 5 reintentos y 5 segundos de arranque. ms-auth declara depends_on
+de redis con condition: service_healthy, porque necesita la caché operativa
+para publicar revocaciones.
+
+Redis no es la única fuente de verdad. Cuando la clave no está o Redis cae,
+los servicios hacen introspección contra ms-auth mediante
+POST /api/auth/token/introspect, enviando el jti y el sub junto con el header
+X-Internal-Service-Token. La decisión se cachea solo cuando es negativa, es
+decir, se recuerda que un token está revocado durante unos 10 minutos, pero no
+se guardan decisiones positivas de forma indefinida. Con
+PLATFORM_SECURITY_FAIL_CLOSED=true, si ms-auth tampoco responde, el token se
+rechaza: el sistema prefiere negar un acceso legítimo antes que aceptar un
+token dudoso. Los escenarios R5 y R6 de docs/resilience-tests.md cubren la
+caída de Redis y de ms-auth con este criterio.
+
+Fuentes: docker-compose.yml (servicio redis y ancla platform-env),
+.env.example, docs/docker-deployment.md, docs/resilience-tests.md.

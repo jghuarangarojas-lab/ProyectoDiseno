@@ -1,0 +1,56 @@
+SERVICIO: ms-delivery (órdenes, rutas y prueba de entrega)
+============================================================
+
+ms-delivery gestiona la logística de última milla: crea órdenes de entrega,
+las asigna a conductores, cambia su estado, consolida rutas de despacho,
+permite reordenar las paradas, registra la prueba de entrega con foto, firma y
+GPS, y administra vehículos e incidencias. Conviven dos modelos: el legacy de
+delivery_orders y el flujo más reciente de ordenes_despacho.
+
+El contenedor ms-delivery escucha en 8007, se construye desde
+backend/ms-delivery/Dockerfile y hereda la configuración JWT y de plataforma.
+Depende solamente de postgres y postgres-backup: el compose explica
+explícitamente que no se añade depends_on de ms-commercial porque ese servicio
+ya depende de ms-delivery y se crearía un ciclo; la integración HTTP es
+tolerante a fallos. Monta delivery_storage en /app/storage, tiene límites de
+0,50 CPU y 512 MB y su healthcheck abre /dev/tcp en 8007.
+
+DeliveryOrdersController, bajo /api/delivery/orders, ofrece POST y GET de
+órdenes, POST /from-sale y /from-sale-legacy, GET /driver/{driverId:guid},
+GET /{orderId:guid}, PUT /{orderId:guid}/status y /{orderId:guid}/driver,
+GET /pending, PATCH /{ordenId:guid}/start-transit,
+POST /{ordenId:guid}/pod y POST /{ordenId:guid}/fail. RoutesController cubre
+POST y GET /api/delivery/routes, GET /routes/{rutaId:guid} y
+PATCH /routes/{rutaId:guid}/reorder. VehiclesController y DriversController
+gestionan vehículos y conductores, con GET/POST y los endpoints de detalle y
+cambio de estado. HealthController sirve /health/live y /api/delivery/health.
+Los archivos se publican en FileStorage.BaseUrl=/api/delivery/files.
+
+DeliveryService crea y consulta órdenes, cambia estados y asigna conductores
+según carga activa, capacidad y nombre, con estados legacy PENDING,
+DISPATCHED, DELIVERED y FAILED. DispatchService consolida órdenes en rutas y
+GenerarCodigoRuta(DateOnly) produce RT-yyyyMMdd- más un Guid acortado a 22
+caracteres en mayúsculas. Los estados de última milla son
+PENDIENTE_CONSOLIDACION, PROGRAMADO, EN_TRANSITO, ENTREGADO y FALLIDO.
+
+PodUploadValidator exige firma del cliente en Base64, foto de evidencia, GPS
+válido y geofence por distrito. PodUploadOptions fija MaxPhotoBytes=10MB,
+latitud entre -13.5 y -11.0, longitud entre -78.0 y -75.5 y MaxDistanceKm=15,
+con centros en Lurín, Pachacámac, Villa El Salvador, Miraflores y Lima.
+Rechaza coordenadas (0,0), NaN, Infinity y archivos cuyos bytes mágicos no
+sean JPEG, PNG o WEBP. El identificador del POD es POD-{orden.Id:N} y la
+constancia PDF se genera con QuestPDF bajo licencia Community. WhatsApp está
+en modo mock, con ApiUrl https://graph.facebook.com, versión v20.0,
+PhoneNumberId y AccessToken vacíos y código de país 51: en modo mock solo
+registra logs y devuelve true. El storage usa las carpetas
+deliveries/proofs, deliveries/signatures, deliveries/pod/photos,
+deliveries/pod/constancias y deliveries/pod/incidencias.
+
+El esquema delivery contiene drivers, delivery_orders, vehiculos,
+rutas_despacho, ordenes_despacho y pruebas_entrega, con índices únicos en
+sale_id, venta_id, orden_despacho_id, codigo_ruta y placa. MsDelivery.Tests
+tiene DeliveryOrderTests y UploadAndGeofenceValidationTests (5 hechos) sobre
+creación de órdenes, validación de archivos POD, GPS y geofence.
+
+Fuentes: backend/ms-delivery/src/MsDelivery.Api, MsDelivery.Application,
+MsDelivery.Infrastructure, tests/MsDelivery.Tests y docker-compose.yml.

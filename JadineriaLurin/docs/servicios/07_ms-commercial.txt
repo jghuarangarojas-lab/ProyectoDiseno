@@ -1,0 +1,69 @@
+SERVICIO: ms-commercial (ventas, caja y comprobantes SUNAT)
+============================================================
+
+ms-commercial cubre la parte comercial: registra ventas, controla la caja,
+compone el catálogo de venta a partir del inventario, emite facturas y boletas,
+envía los comprobantes a SUNAT/OSE, guarda PDF, XML y QR, gestiona la
+contingencia y crea la orden de entrega correspondiente. Es el servicio con
+más recursos asignados porque generar comprobantes y PDF es costoso.
+
+El contenedor ms-commercial escucha en 8005, se construye desde
+backend/ms-commercial/Dockerfile y hereda la configuración JWT y de seguridad
+compartida. Recibe Sunat__OseEndpoint y Sunat__ForceContingency desde .env,
+depende de postgres, postgres-backup, ms-inventory y ms-delivery, monta
+commercial_storage en /app/storage y tiene límites de 1 CPU y 1 GB, con
+reservas de 0,20 CPU y 256 MB. El healthcheck abre /dev/tcp en 8005 cada 15
+segundos. Es el único microservicio con esos límites más altos.
+
+Los controladores son:
+- SalesController, bajo /api/commercial/sales: POST /sales, GET /sales,
+  GET /sales/{id:guid}, GET /sales/pending-delivery y
+  POST /sales/{ventaId:guid}/retry-delivery. La creación exige el header
+  Idempotency-Key de 1 a 200 caracteres imprimibles; devuelve 201 si es nueva
+  y 200 si la misma clave ya se procesó.
+- CashRegistersController: GET /api/commercial/cash-registers/current,
+  POST /api/commercial/cash-registers/open y
+  POST /api/commercial/cash-registers/{id:guid}/close.
+- CatalogController: GET /api/commercial/catalog, catálogo combinado traído
+  del inventario.
+- InvoicesController: GET /api/commercial/invoices/{id:guid}/pdf, /xml y
+  /qr, más POST /api/commercial/invoices/{id:guid}/retry-sunat.
+- HealthController: GET /health/live y GET /api/commercial/health.
+
+SaleService orquesta la venta: idempotencia, verificación de stock, cálculo
+del comprobante, persistencia, envío SUNAT, generación de PDF, registro en la
+outbox y creación del delivery. BuildCodigoVenta produce "ID-" más 12 bytes
+del SHA-256 de una representación canónica de la venta, en hexadecimal
+mayúsculo. Si OSE rechaza el envío se compensan el stock y el correlativo de
+la serie. Si hay timeout, error de red o HTTP 5xx, la venta pasa a
+EstadoSunat.EnContingencia; si el PDF falla después de la aceptación SUNAT se
+registra LogCritical y un worker se encarga de regenerarlo. La creación de la
+orden de delivery es tolerante a fallos: si ms-delivery no responde, la venta
+se completa y queda pendiente de reintento.
+
+Comprobante fija el umbral de boleta identificada en 700.00. La factura exige
+RUC de 11 dígitos y usa serie F001; la boleta por encima de 700 exige DNI de
+8 dígitos y usa B001. El IGV es 0,18 y se calcula hacia atrás desde el total.
+InvoiceService administra series, correlativos y consulta de documentos;
+CashRegisterService abre y cierra caja. SunatBillingService usa el HttpClient
+sunat-ose, envía XML por POST con Content-Type application/xml, admite los
+headers Authorization y X-Sunat-Environment y acepta CDR en ZIP o XML con
+ResponseCode=0. Por defecto SunatOptions tiene Mock=true, latencia simulada
+de 250 ms, TimeoutSeconds=4, ForceContingency=false, RejectionRate=0 y
+Environment="beta", por lo que sin configuración externa el envío es simulado.
+Los PDF se guardan en storage/receipts/{comprobanteId:N}.pdf y se sirven en
+/api/commercial/invoices/{comprobanteId}/pdf.
+
+El esquema commercial contiene cash_registers, invoice_series, sales,
+invoices, sale_items e idempotency_receipts, con índices únicos en
+sale_code, invoices(series, number) y la clave de idempotencia. El seeder usa
+pg_advisory_xact_lock(724001), siembra las series B001 y F001 y crea ventas
+demo VEN-2026-0001 a VEN-2026-0006 y órdenes OD-0001 a OD-0023.
+
+MsCommercial.Tests incluye SaleServiceResilienceTests (13 hechos) y
+SunatResilienceTests (3 hechos), con fakes de SUNAT, storage, inventario y
+delivery, para cubrir idempotencia, contingencia, rechazos y compensaciones,
+reintentos y fallos de servicios externos.
+
+Fuentes: backend/ms-commercial/MsCommercial.Api, MsCommercial.Application,
+MsCommercial.Infrastructure, tests/MsCommercial.Tests y docker-compose.yml.

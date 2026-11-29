@@ -2,8 +2,10 @@
 // ARDUINO UNO R3 - Firmware del robot (LOGICA ORIGINAL + telemetria)
 //
 // Se conserva la logica del sketch original:
-//   - FC-28 con histeresis 30% / 45% (AHORA solo como estado: el relé lo manda
-//     el backend mediante OPEN/CLOSE para no burlar la gracia de 5 min).
+//   - FC-28 con histeresis 30% / 45%: se conserva el CIERRE local al >=45%
+//     SOLO para riegos AutomaticoIoT. Una orden ManualUsuario riega aunque
+//     el FC-28 lea 100 %. La APERTURA sigue siendo solo por OPEN del backend
+//     para no burlar la gracia de 5 min tras una detencion manual.
 //   - Navegacion fototactica con LDR en A2/A3 y evasion HC-SR04.
 //   - LCD I2C, buzzer y LED RGB.
 // Se añade:
@@ -13,7 +15,8 @@
 // Enlace serie 9600 baudios con el ESP32 (conversion de nivel):
 //   ESP32 -> UNO:
 //     PING
-//     OPEN,<ordenRiegoId>,<commandId>,<segundos>
+//     OPEN,<ordenRiegoId>,<commandId>,<segundos>,<origen>
+//       origen = ManualUsuario | AutomaticoIoT (opcional; por defecto AutomaticoIoT)
 //     CLOSE,<ordenRiegoId>,<commandId>
 //     WHEELS,<commandId>,MOVE,<ADVANCE|REVERSE|LEFT|RIGHT>,<velocidad>,<ms>
 //     WHEELS,<commandId>,STOP
@@ -44,7 +47,9 @@ static const uint8_t MOTOR_DER_PWM_PIN  = 5;   // IN1 (PWM)
 
 static const uint8_t TRIG_PIN           = 6;
 static const uint8_t ECHO_PIN           = 7;
-static const uint8_t RELE_BOMBA_PIN     = 8;   // HIGH enciende (confirmado)
+static const uint8_t RELE_BOMBA_PIN     = 8;   // Modulo inverso verificado
+static const int    RELE_ON             = LOW;  // LOW  enciende la bomba
+static const int    RELE_OFF            = HIGH; // HIGH apaga la bomba
 static const uint8_t BUZZER_PIN         = 9;
 static const uint8_t LED_R_PIN          = 10;
 static const uint8_t LED_G_PIN          = 11;
@@ -62,8 +67,9 @@ static const int TOLERANCIA_LUZ       = 60;
 static const int LUZ_MINIMA_BUSQUEDA  = 250;
 
 // Misma calibracion que secrets.example.h. Si se recalibra, cambiar ambos.
-static const int SOIL_DRY_RAW = 950;
-static const int SOIL_WET_RAW = 400;
+// Valores medidos por el usuario: 1023 en aire seco, 247 con sustrato húmedo.
+static const int SOIL_DRY_RAW = 1023;
+static const int SOIL_WET_RAW = 247;
 
 static const int VELOCIDAD_AUTONOMA = 180;
 static const unsigned long INTERVALO_IOT_MS      = 2000UL;
@@ -81,8 +87,12 @@ unsigned long valveUntilMs = 0;
 char ordenActiva[40] = "";
 char commandIdValvula[40] = "";
 
-// Estado del riego local original: se calcula y se informa, pero NO acciona
-// el relé (el backend es la unica fuente de OPEN/CLOSE).
+// Origen de la orden activa. Solo ManualUsuario ignora el cierre local por
+// humedad; AutomaticoIoT (o un OPEN sin origen) lo respeta.
+bool ordenEsManual = false;
+
+// Estado del riego local original: se calcula y se informa en telemetria/LCD.
+// El cierre fisico por humedad se gestiona mas abajo solo para ordenes automaticas.
 bool riegoLocalSugerido = false;
 
 // Mando remoto de la tercera app: tiene prioridad mientras dura.
@@ -123,7 +133,7 @@ void avanzar();
 void girarIzquierda();
 void girarDerecha();
 void detenerMotores();
-void abrirValvula(const char *orden, const char *commandId, unsigned long ms);
+void abrirValvula(const char *orden, const char *commandId, unsigned long ms, bool manual);
 void cerrarValvula(const char *orden, const char *commandId, bool enviarAck);
 void enviarAck(const char *accion, const char *orden, const char *commandId, bool relayState);
 void enviarWack(const char *commandId, const char *estado, long distanciaCm);
@@ -158,7 +168,9 @@ void setup()
   pinMode(LED_B_PIN, OUTPUT);
 
   // Estado seguro: valvula cerrada, motores parados, zumbador apagado.
-  digitalWrite(RELE_BOMBA_PIN, LOW);
+  // MODULO INVERSO: HIGH apaga. LOW era "apagado" en el sketch anterior y
+  // por eso la bomba arrancaba sola al alimentar el UNO.
+  digitalWrite(RELE_BOMBA_PIN, RELE_OFF);
   detenerMotores();
   digitalWrite(BUZZER_PIN, LOW);
   actualizarLedRGB();
@@ -174,6 +186,10 @@ void setup()
 
   ultimoPingMs = millis();
   Serial.println(F("MSG,UNO listo: LDR + HC-SR04 + telemetria"));
+  Serial.print(F("MSG,calibracion FC-28 seco="));
+  Serial.print(SOIL_DRY_RAW);
+  Serial.print(F(" humedo="));
+  Serial.println(SOIL_WET_RAW);
 }
 
 void loop()
@@ -192,6 +208,15 @@ void loop()
   // Histeresis original: solo cambia el estado sugerido, nunca el relé.
   if (humedadActual < UMBRAL_HUMEDAD_MIN) riegoLocalSugerido = true;
   else if (humedadActual >= UMBRAL_HUMEDAD_MAX) riegoLocalSugerido = false;
+
+  // Cierre local SOLO para riegos automaticos. La orden manual ganó la
+  // decision de negocio: si el usuario envia OPEN se riega durante toda la
+  // duracion aunque el FC-28 lea 100 %. La apertura NO vuelve a ser local
+  // (<30%) para no burlar el cooldown de 5 min.
+  if (regando && !ordenEsManual && humedadActual >= UMBRAL_HUMEDAD_MAX)
+  {
+    cerrarValvula(ordenActiva, commandIdValvula, true);
+  }
 
   ultimaDistanciaCm = medirDistancia();
   luzIzq = analogRead(LDR_IZQ_PIN);
@@ -342,7 +367,10 @@ void procesarComando(char *linea)
     {
       segundos = (long)(VALVE_MAX_MS / 1000UL);
     }
-    abrirValvula(campos[1], campos[2], (unsigned long)segundos * 1000UL);
+    // El quinto campo es opcional para mantener compatibilidad con versiones
+    // anteriores del ESP32/backend: sin origen se trata como AutomaticoIoT.
+    const bool manual = (n >= 5 && strcmp(campos[4], "ManualUsuario") == 0);
+    abrirValvula(campos[1], campos[2], (unsigned long)segundos * 1000UL, manual);
     return;
   }
 
@@ -571,26 +599,31 @@ void detenerMotores()
 }
 
 // ===========================================================================
-// Valvula (siempre mandada por el backend, nunca por la histeresis local)
+// Valvula: apertura solo por OPEN del backend. El cierre local por humedad
+// aplica unicamente a ordenes automaticas (ver loop()).
 // ===========================================================================
-void abrirValvula(const char *orden, const char *commandId, unsigned long duracionMs)
+void abrirValvula(const char *orden, const char *commandId, unsigned long duracionMs, bool manual)
 {
   copiarToken(orden, ordenActiva, sizeof(ordenActiva));
   copiarToken(commandId, commandIdValvula, sizeof(commandIdValvula));
-  digitalWrite(RELE_BOMBA_PIN, HIGH);
+  ordenEsManual = manual;
+  digitalWrite(RELE_BOMBA_PIN, RELE_ON);
   regando = true;
   valveUntilMs = millis() + min(duracionMs, VALVE_MAX_MS);
   enviarAck("OPENED", ordenActiva, commandIdValvula, true);
   activarBeep(80);
   Serial.print(F("MSG,valvula OPEN "));
   Serial.print(valveUntilMs / 1000UL);
-  Serial.println(F("s (fail-safe local)"));
+  Serial.print(F("s (fail-safe local, origen="));
+  Serial.print(ordenEsManual ? F("ManualUsuario") : F("AutomaticoIoT"));
+  Serial.println(F(")"));
 }
 
 void cerrarValvula(const char *orden, const char *commandId, bool enviarAckFlag)
 {
-  digitalWrite(RELE_BOMBA_PIN, LOW);
+  digitalWrite(RELE_BOMBA_PIN, RELE_OFF);
   regando = false;
+  ordenEsManual = false;
   valveUntilMs = 0;
   if (enviarAckFlag)
   {

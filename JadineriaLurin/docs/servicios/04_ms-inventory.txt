@@ -1,0 +1,78 @@
+SERVICIO: ms-inventory (productos, lotes, stock y FEFO)
+============================================================
+
+ms-inventory gestiona el inventario de la tienda y del vivero. Atiende dos
+mundos que conviven: el catálogo legacy de productos y movimientos, y el
+catálogo físico de especies, lotes de cultivo e insumos. Además calcula el
+descuento de stock con política FEFO para el punto de venta, compensa las
+ventas cuando hace falta, controla mermas con evidencia fotográfica y avisa
+por SignalR cuando el stock baja o un lote está por vencer.
+
+El contenedor ms-inventory se construye desde backend/ms-inventory/Dockerfile,
+escucha en el puerto interno 8002 y no se publica al host. Depende de postgres
+y postgres-backup healthy, usa el volumen inventory_storage montado en
+/app/storage y tiene límites de 0,50 CPU y 512 MB. El healthcheck es TCP a
+8002 cada 15 segundos. Hereda la configuración JWT y de seguridad compartida.
+
+Los controladores están en MsInventory.Api/Controllers. InventoryController,
+bajo /api/inventory, expone GET y POST /products, GET /products/{id},
+POST /entries, POST y GET /mermas, GET /mermas/{id},
+POST /mermas/{id}/review y GET /shopping-list. StockController, bajo
+/api/inventory/stock, ofrece POST /stock/deduct y POST /stock/release, ambos
+con política inventory.write; deduct acepta tanto el contrato batch nuevo
+como el formato legacy. CatalogController sirve /catalog, /categories,
+/species y /dashboard. LotsController gestiona /lots, /lots/{id} y
+PATCH /lots/{id}/status-location. LossesController cubre /losses y
+SuppliesController /supplies con PATCH /supplies/{id}/restock. En Program.cs
+están GET /health/live, el hub MapHub<InventoryHub>("/hubs/inventory") y los
+archivos estáticos en /api/inventory/evidence.
+
+InventoryService fija una página máxima de 100 filas (por defecto 20 si el
+valor está fuera de rango), permite las categorías Plantas, Insumos, Macetas,
+Herramientas y Riego, valida SKU en mayúsculas/dígitos/guiones sin duplicados
+y exige que la imagen empiece por /images/productos/ y no contenga "..". Los
+ingresos requieren proveedor, al menos un ítem, cantidad positiva y fecha de
+vencimiento no anterior a la del ingreso. Las mermas legacy empiezan en
+PendingReview y solo se aprueban o rechazan, nunca se dejan pendientes. Cuando
+StockAvailable baja de StockMinimum se emite LowStockDetectedEvent.
+
+InventoryManagementService usa un umbral de vencimiento de 15 días. El
+catálogo unificado mezcla especies con stock calculado desde lotes en estado
+DisponibleVenta y no vencidos, más insumos, y oculta los productos sin stock
+salvo los insumos. La búsqueda normaliza acentos y ñ con FormD. Las especies
+deben pertenecer a una categoría activa de tipo Planta y los insumos a una de
+tipo Insumo. Una merma de lote exige foto, cantidad positiva y no superior a
+la cantidad actual. DeductStockBatchAsync delega en IStockDeductionStore;
+ReleaseStockBatchAsync trabaja con transacción y rollback, resuelve la
+especie por el SKU del producto —no usando el productId como especieId— y,
+si llega CodigoLote, reintegra exactamente ese lote aunque estuviera Agotado.
+Los tipoItem aceptados son Especie/Planta/Producto/Specie y
+Insumo/Supply/Consumible.
+
+FefoStockAllocation ignora lotes con CantidadActual <= 0, ordena por
+FechaVencimiento y luego por Id y devuelve asignaciones más faltante. El
+descuento real vive en StockDeductionStore: transacción, snapshot del
+producto y la especie, bloqueo pesimista FOR UPDATE sobre los lotes, UPDATE
+condicional con stock_available >= @quantity y uso opcional del token xmin
+para concurrencia optimista. El SQL marca el lote como agotado al llegar a
+cero y exige estado disponible y fecha de vencimiento futura. Los archivos se
+guardan en storage/evidence/yyyy/MM con nombre {Guid:N}{extensión}, se validan
+bytes mágicos y se limitan a 10 MB.
+
+La base usa el esquema inventory con tablas product_plants, inventory_entries,
+merma_records, categorias, especies_vegetales, lotes_cultivo,
+registros_merma y productos_insumo. Al arrancar se ejecutan
+Database.MigrateAsync y InventoryDbContextSeed.SeedAsync.
+
+Las pruebas en backend/ms-inventory/tests/MsInventory.Tests cubren descuentos
+concurrentes sobre la última unidad (solo uno gana), reenvío y token de
+concurrencia, elección FEFO del vencimiento más próximo, SQL condicional con
+xmin, el bloqueo FOR UPDATE, la compensación por SKU, el reintegro del lote
+agotado exacto, la condición StockAvailable < StockMinimum y la validación de
+imágenes JPG/JPEG/PNG/WebP frente a un ejecutable renombrado o un archivo de
+más de 10 MB.
+
+Fuentes: backend/ms-inventory/src/MsInventory.Api/Program.cs y Controllers,
+MsInventory.Application/Services y Abstractions,
+MsInventory.Infrastructure/Persistence, tests/MsInventory.Tests y
+docker-compose.yml.

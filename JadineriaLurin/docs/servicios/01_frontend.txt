@@ -1,0 +1,72 @@
+SERVICIO: frontend (interfaz web React + Nginx)
+============================================================
+
+El frontend es la aplicación que ve el usuario en el navegador. Está escrita
+en React con TypeScript y Vite, y se entrega compilada dentro de un Nginx. No
+habla directamente con los microservicios: todas sus peticiones HTTP y sus
+conexiones SignalR pasan por el api-gateway. Esto permite que el navegador
+conozca una sola dirección, configurada en el build como VITE_API_GATEWAY_URL,
+cuyo valor por defecto es http://localhost:5000.
+
+En docker-compose.yml el servicio se construye desde
+frontend/lurin-smart-web con su Dockerfile y publica el puerto 3000 del host
+hacia el puerto 80 del contenedor. Declara depends_on de api-gateway con
+condition: service_healthy. El Dockerfile tiene dos etapas: la primera usa
+node:22-alpine, ejecuta npm ci y npm run build; la segunda usa
+nginx:1.27-alpine, copia el contenido de /app/dist a
+/usr/share/nginx/html y define un HEALTHCHECK con wget cada 30 segundos. El
+propio Compose no declara healthcheck para este contenedor, pero nginx.conf
+sirve /healthz con un 200 "ok".
+
+Nginx hace de servidor estático, no de proxy inverso: no hay proxy_pass. El
+archivo nginx.conf activa gzip, cabeceras de seguridad
+(X-Content-Type-Options nosniff, X-Frame-Options SAMEORIGIN y Referrer-Policy
+strict-origin-when-cross-origin), cachea los archivos de /assets/ durante un
+año con Cache-Control public, immutable y usa try_files $uri $uri/ /index.html
+para que las rutas de la SPA funcionen al recargar.
+
+La configuración de URLs está en src/config/api.ts. Además de la URL general
+del gateway, define los prefijos /api/irrigation, /api/iot, /api/inventory y
+/api/delivery, y las URLs de los hubs /hubs/irrigation, /hubs/iot y
+/hubs/inventory. El cliente HTTP de src/lib/httpClient.ts intercepta las
+peticiones para añadir Authorization: Bearer <token>. Las únicas rutas que no
+fuerzan cierre de sesión al recibir un 401 son /api/auth/login,
+/api/auth/forgot-password y /api/auth/reset-password; en cualquier otra, un
+401 limpia el almacenamiento local y redirige a /login.
+
+La sesión se guarda en localStorage con las claves lurin_auth_token y
+lurin_auth_user. AuthContext expone user, isAuthenticated, login, logout,
+refreshProfile, hasRole y hasPermission. Al cerrar sesión se intenta la
+revocación remota de forma best-effort, pero la sesión local se limpia
+siempre. ProtectedRoute redirige a /login si no hay sesión y, si el rol no
+tiene acceso, envía al usuario a la ruta por defecto de su rol: ADMIN y
+CASHIER a /pos, WAREHOUSE a /inventory, GARDENER a /irrigation, BOTANIST a
+/iot y DELIVERY o DRIVER a /logistics/driver. La ruta "/" redirige a /pos.
+
+El guardián de inactividad está en src/hooks/useInactivityLogout.ts y
+src/components/auth/InactivityGuard.tsx. Cuenta una hora (60 * 60 * 1000
+milisegundos), observa mousemove, mousedown, keydown y touchstart, y muestra
+una confirmación durante los últimos 60 segundos. Si no se confirma, cierra
+la sesión y recarga la página. Esto acompaña al token JWT de 60 minutos
+emitido por ms-auth.
+
+Entre las rutas protegidas están /pos, /commercial/sales, /inventory,
+/inventory/catalog, /iot, /iot/devices, /irrigation, /irrigation/historial,
+/logistics/admin, /logistics/driver, /services/catalog, /services/projects y
+/services/maintenance. El botón "Mapa" del panel IoT conserva su texto pero su
+evento lleva al centro de control en /irrigation; la antigua página /iot/mapa
+fue eliminada. En Monitoreo se migró la acción "Marcar como resuelto".
+
+Las alertas en vivo usan SignalR con reconexión automática. El hook
+useInventoryWebSockets escucha LowStockAlert y el servicio useInventoryAlerts
+escucha ReceiveLowStockAlert, LowStockAlert y ReceiveExpirationAlert,
+deduplica por productId + detectedAtUtc y muestra como máximo seis avisos.
+Las dependencias principales del proyecto son @microsoft/signalr, axios,
+react, react-router-dom, react-hot-toast, react-signature-canvas y recharts.
+No hay script de test ni archivos *.test.ts/*.spec.ts en este proyecto.
+
+Fuentes: frontend/lurin-smart-web/Dockerfile, nginx.conf, package.json,
+src/config/api.ts, src/lib/httpClient.ts, src/lib/authStorage.ts,
+src/contexts/AuthContext.tsx, src/components/auth/ProtectedRoute.tsx,
+src/constants/menu.ts, src/App.tsx, src/hooks/useInactivityLogout.ts,
+src/hooks/useInventoryWebSockets.ts y docker-compose.yml.

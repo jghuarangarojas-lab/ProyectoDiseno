@@ -46,7 +46,7 @@ del ecosistema. Todos los artefactos viven en la raíz del proyecto (`JadineriaL
 
 | Contenedor / DNS | Puerto interno | Publicado al host | Base de datos | Config de URL |
 | :--- | :---: | :---: | :--- | :--- |
-| `frontend` | 80 (Nginx) | **3000** | — | `VITE_API_GATEWAY_URL=http://localhost:5000` |
+| `frontend` | 80 (Nginx) | **3000** | — | `VITE_API_GATEWAY_URL=http://<IP_PUBLICA>:5000` |
 | `api-gateway` | 5000 | **5000** | — | `ASPNETCORE_URLS=http://+:5000` |
 | `ms-auth` | 8001 | No | `auth` | `http://+:8001` |
 | `ms-inventory` | 8002 | No | `inventory` | `http://+:8002` |
@@ -104,12 +104,18 @@ docker compose down -v
 > manualmente `docker exec -i postgres psql -U postgres < docker/postgres/init-databases.sql`
 > y luego `scripts/database/apply-migrations.ps1`.
 
-Accesos:
+Accesos (en local usar `localhost`; en Fedora/Azure usar la IP o dominio real):
 
 - Frontend: <http://localhost:3000>
-- API Gateway: <http://localhost:5000/health>
+- API Gateway: <http://localhost:5000/health/live>
 - Swagger por microservicio: a través del gateway, p. ej.
   <http://localhost:5000/api/auth/swagger> (según configuración de cada servicio).
+
+> Despliegue remoto: definir `VITE_API_GATEWAY_URL=http://IP:5000`,
+> `ALLOWED_ORIGINS=http://IP:3000` y `CORS_ALLOWED_ORIGIN_0=http://IP:3000` en
+> `.env`. El `Origin` del navegador incluye el puerto `:3000`, por lo que un
+> valor `http://IP` sin puerto es rechazado por CORS. Cambiar la URL del gateway
+> obliga a reconstruir el frontend.
 
 ## 5. Rutas del API Gateway (YARP)
 
@@ -126,9 +132,17 @@ Accesos:
 | `/hubs/irrigation/{**catch-all}` | `http://ms-irrigation:8004/` (SignalR) |
 | `/hubs/inventory/{**catch-all}` | `http://ms-inventory:8002/` (SignalR) |
 
-CORS del gateway: `http://localhost:3000` y `http://localhost:5173`, con
-`AllowAnyHeader`, `AllowAnyMethod` y `AllowCredentials` (necesario para SignalR).
-WebSockets habilitados con `app.UseWebSockets()`.
+CORS del gateway: la configuración se compone de `Cors:AllowedOrigins` más las
+variables `ALLOWED_ORIGINS` y `CORS_ALLOWED_ORIGIN_0/1` de `.env`. En local son
+`http://localhost:3000` y `http://localhost:5173`; en producción deben ser
+`http://IP:3000` (y `http://IP:5000` si se abre Swagger). Se usa `AllowAnyHeader`,
+`AllowAnyMethod` y `AllowCredentials` (necesario para SignalR). WebSockets
+habilitados con `app.UseWebSockets()`.
+
+`TRUSTED_PROXY_IPS` (CSV de IPs/redes) controla si se aceptan
+`X-Forwarded-For`/`X-Forwarded-Proto`. Vacío = no confiar en ellas, que es lo
+correcto si el gateway está expuesto directamente. Si se añade un reverse proxy
+TLS, declarar aquí su IP para no falsificar el rate limiting.
 
 > Las rutas de SignalR usan `Timeout: "01:00:00"`. YARP rechaza `00:00:00`
 > (el timeout debe ser mayor a cero milisegundos).
@@ -220,7 +234,7 @@ JWT y autorización:
 
 - Los 7 servicios validan firma, emisor, audiencia y expiración con el mismo
   `Jwt__Issuer`, `Jwt__Audience` y `Jwt__SecretKey` (definidos en `.env`).
-- `Jwt__ExpirationMinutes=15` (tokens de acceso cortos). La revocación **no**
+- `Jwt__ExpirationMinutes=60` (tokens de acceso de 1 hora). La revocación **no**
   depende de la expiración: antes de aceptar el token, cada servicio (salvo
   ms-auth, que consulta su propia BD) envía `jti` y `sub` a
   `POST /api/auth/token/introspect` con el header
@@ -261,8 +275,10 @@ JWT y autorización:
 | `SUNAT_OSE_TOKEN` | *(vacío)* | Credencial del OSE/PSE |
 | `SUNAT_FORCE_CONTINGENCY` | `false` | Fuerza contingencia para demostraciones |
 | `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` | *(vacíos)* | Requeridos para recuperación de contraseña |
-| `FRONTEND_RESET_PASSWORD_URL` | `http://localhost:3000/reset-password` | URL pública del link de reset |
-| `VITE_API_GATEWAY_URL` | `http://localhost:5000` | URL pública del gateway |
+| `FRONTEND_RESET_PASSWORD_URL` | `http://localhost:3000/reset-password` | URL pública del link de reset (en remoto `http://IP:3000/...`) |
+| `VITE_API_GATEWAY_URL` | `http://localhost:5000` | URL pública del gateway (en remoto `http://IP:5000`); requiere rebuild del frontend |
+| `ALLOWED_ORIGINS` / `CORS_ALLOWED_ORIGIN_0` | `http://localhost:3000` | Orígenes exactos del navegador, **con puerto `:3000`** |
+| `TRUSTED_PROXY_IPS` | *(vacío)* | IPs/redes autorizadas a enviar `X-Forwarded-*`; vacío si no hay proxy |
 
 ## 8. Verificación rápida
 
@@ -275,8 +291,12 @@ docker compose ps
 docker network inspect lurin_network
 
 # Salud del gateway y del failover
-Invoke-RestMethod http://localhost:5000/health
+Invoke-RestMethod http://localhost:5000/health/live
 Invoke-RestMethod http://localhost:5000/api/auth/health/database
+
+# Equivalente en Fedora/Linux
+curl -fsS http://localhost:5000/health/live
+curl -fsS http://localhost:5000/api/auth/health/database
 
 # Resolución DNS interna (incluye el contenedor de respaldo)
 docker exec -it ms-iot sh -c "getent hosts ms-irrigation postgres postgres-backup mosquitto"
@@ -327,3 +347,29 @@ docker compose logs -f db-backup-sync
   `/api/services/files`, `/api/inventory/evidence`, `/api/delivery/files`.
 - Las pruebas automatizadas no se incluyen en las imágenes (`.dockerignore`
   excluye `tests/`).
+
+### Rotación de logs en Fedora
+
+El driver `json-file` crece sin límite por defecto. Copiar la plantilla
+`docker/daemon.json` (o fusionarla con la configuración existente) y reiniciar
+Docker:
+
+```bash
+sudo cp docker/daemon.json /etc/docker/daemon.json   # o fusionar log-opts
+sudo systemctl restart docker
+```
+
+### Migración de datos Windows → Fedora
+
+Exportar de forma lógica (nunca copiar `/var/lib/postgresql/data` ni usar
+`docker compose down -v`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/database/export-for-fedora.ps1
+```
+
+Importar en la VM con confirmación explícita:
+
+```bash
+CONFIRM=YES bash scripts/database/import-on-fedora.sh /tmp/lurin_smart_*.dump
+```
