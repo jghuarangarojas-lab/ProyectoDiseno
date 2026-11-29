@@ -46,5 +46,6 @@ public interface IIotMonitoringService
     Task MarkOfflineAsync(
         IotDevice device,
         string reason,
+        TimeSpan offlineThreshold,
         CancellationToken cancellationToken = default);
 }

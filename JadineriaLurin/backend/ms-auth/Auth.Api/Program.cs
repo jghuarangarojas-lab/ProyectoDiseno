@@ -3,9 +3,11 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Auth.Api.Middleware;
 using Auth.Application;
+using Auth.Application.Common.Interfaces;
 using Auth.Application.Common.Models;
 using Auth.Infrastructure;
 using Auth.Infrastructure.Persistence;
+using LurinSmart.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +18,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Capas de Clean Architecture
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// ms-auth valida la revocación contra su propia BD; aquí sólo necesita la
+// configuración del token interno usado por la introspección de los 6 servicios.
+builder.Services.Configure<PlatformSecurityOptions>(
+    builder.Configuration.GetSection(PlatformSecurityOptions.SectionName));
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -94,6 +101,14 @@ builder.Services
                 var subject = context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
                               ?? context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
+                var revocationCache = context.HttpContext.RequestServices.GetRequiredService<IRevocationCache>();
+                if (!string.IsNullOrWhiteSpace(jti) && revocationCache.IsRevoked(jti))
+                {
+                    context.HttpContext.Items[PlatformJwtValidationExtensions.RevokedItemKey] = true;
+                    context.Fail("La sesión fue revocada.");
+                    return;
+                }
+
                 if (!string.IsNullOrWhiteSpace(jti))
                 {
                     var revoked = await dbContext.SesionesAuditoria
@@ -102,6 +117,12 @@ builder.Services
 
                     if (revoked)
                     {
+                        var expClaim = context.Principal?.FindFirst("exp")?.Value;
+                        var expiresAt = long.TryParse(expClaim, out var expUnix)
+                            ? DateTimeOffset.FromUnixTimeSeconds(expUnix)
+                            : DateTimeOffset.UtcNow.AddHours(1);
+                        revocationCache.MarkRevoked(jti, expiresAt);
+                        context.HttpContext.Items[PlatformJwtValidationExtensions.RevokedItemKey] = true;
                         context.Fail("La sesión fue revocada.");
                         return;
                     }
@@ -116,9 +137,30 @@ builder.Services
 
                     if (user is null || !user.IsActive || user.Estado != Auth.Domain.Enums.UsuarioEstado.Activo)
                     {
+                        context.HttpContext.Items[PlatformJwtValidationExtensions.RevokedItemKey] = true;
                         context.Fail("El usuario no está activo o no existe.");
                     }
                 }
+            },
+
+            OnChallenge = context =>
+            {
+                // Revocado = 403; token ausente/expirado = 401.
+                if (context.HttpContext.Items.ContainsKey(PlatformJwtValidationExtensions.RevokedItemKey))
+                {
+                    // Sin HandleResponse el JwtBearerHandler continúa el challenge y
+                    // sobrescribe el 403 con un 401, incluso si el cuerpo ya se escribió.
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    context.Response.ContentType = "application/json";
+                    return context.Response.WriteAsJsonAsync(new
+                    {
+                        error = "La sesión fue revocada. Inicie sesión nuevamente.",
+                        code = "TOKEN_REVOKED"
+                    });
+                }
+
+                return Task.CompletedTask;
             }
         };
     });
@@ -158,6 +200,8 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+// Debe ir después del middleware de excepciones del servicio: traduce DbException a 503.
+app.UseDatabaseFailover();
 
 if (!app.Environment.IsProduction())
 {
@@ -167,6 +211,7 @@ if (!app.Environment.IsProduction())
 
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
+app.UseInternalServiceAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "live", service = "ms-auth" }));
@@ -198,6 +243,7 @@ app.MapGet("/api/auth/health", async (AuthDbContext dbContext, CancellationToken
     }
 });
 
+app.MapDatabaseFailoverHealth();
 app.MapControllers();
 
 app.Run();

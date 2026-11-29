@@ -42,4 +42,10 @@ public interface IIrrigationControlService
     Task HandleValveAckAsync(ValveAckMessage ack, CancellationToken cancellationToken = default);
 
     Task RunScheduledChecksAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cierre preventivo de órdenes huérfanas tras un reinicio abrupto: una
+    /// válvula pudo quedar abierta aunque se perdiera su estado en memoria.
+    /// </summary>
+    Task ReconcileOnStartupAsync(CancellationToken cancellationToken = default);
 }

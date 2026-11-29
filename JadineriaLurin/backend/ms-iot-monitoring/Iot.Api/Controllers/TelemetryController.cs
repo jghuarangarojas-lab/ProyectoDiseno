@@ -43,6 +43,7 @@ public class TelemetryController : ControllerBase
         return Ok(summaries);
     }
 
+    [Authorize(Policy = "iot.write")]
     [HttpPost]
     [ProducesResponseType(typeof(IotDeviceDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -53,6 +54,7 @@ public class TelemetryController : ControllerBase
         return Accepted(device);
     }
 
+    [Authorize(Policy = "iot.write")]
     [HttpPost("{deviceCode}/unavailable")]
     [ProducesResponseType(typeof(IotDeviceDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

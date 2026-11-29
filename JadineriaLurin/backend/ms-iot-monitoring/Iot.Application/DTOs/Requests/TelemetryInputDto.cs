@@ -12,7 +12,7 @@ public sealed record TelemetryInputDto
     [Range(TelemetryRecord.MinHumidityPercentage, TelemetryRecord.MaxHumidityPercentage, ErrorMessage = "HumidityPercentage debe estar entre 0 y 100.")]
     public double HumidityPercentage { get; init; }
 
-    [Range(TelemetryRecord.MinTemperatureCelsius, TelemetryRecord.MaxTemperatureCelsius, ErrorMessage = "TemperatureCelsius debe estar entre -50 y 80.")]
+    [Range(TelemetryRecord.MinTemperatureCelsius, TelemetryRecord.MaxTemperatureCelsius, ErrorMessage = "TemperatureCelsius debe estar entre -10 y 65.")]
     public double TemperatureCelsius { get; init; }
 
     [Range(0, 100, ErrorMessage = "BatteryPercentage debe estar entre 0 y 100.")]

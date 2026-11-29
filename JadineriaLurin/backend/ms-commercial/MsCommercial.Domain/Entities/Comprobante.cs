@@ -18,6 +18,12 @@ public class Comprobante
     public string XmlContent { get; private set; } = string.Empty;
     public string XmlDigestValue { get; private set; } = string.Empty;
     public string? CdrResponse { get; private set; }
+    /// <summary>Motivo de la última contingencia; el CDR recibido nunca se sobrescribe.</summary>
+    public string? ContingenciaMotivo { get; private set; }
+    /// <summary>Reintentos automáticos ya programados (backoff acotado).</summary>
+    public int SunatRetryAttempts { get; private set; }
+    /// <summary>Próxima ventana del worker; null cuando no hay reintento pendiente.</summary>
+    public DateTime? NextSunatRetryAtUtc { get; private set; }
     public string QrData { get; private set; } = string.Empty;
     public string PdfUrl { get; private set; } = string.Empty;
     public DateTime FechaEmision { get; private set; }
@@ -29,6 +35,19 @@ public class Comprobante
     public string NumeroCompleto => $"{Serie}-{NumeroCorrelativo:00000000}";
 
     public bool PuedeReintentarse => EstadoSunat == EstadoSunat.EnContingencia;
+
+    /// <summary>El worker sólo reclama comprobantes cuya ventana ya venció.</summary>
+    public bool TieneReintentoAutomaticoPendiente =>
+        PuedeReintentarse && NextSunatRetryAtUtc is not null && NextSunatRetryAtUtc <= DateTime.UtcNow;
+
+    private static readonly TimeSpan[] BackoffSunat =
+    [
+        TimeSpan.FromMinutes(1),
+        TimeSpan.FromMinutes(5),
+        TimeSpan.FromMinutes(15),
+        TimeSpan.FromMinutes(30),
+        TimeSpan.FromHours(1)
+    ];
 
     public static Comprobante Crear(
         Guid ventaId,
@@ -98,6 +117,7 @@ public class Comprobante
 
         EstadoSunat = EstadoSunat.Aceptado;
         CdrResponse = cdrResponse;
+        NextSunatRetryAtUtc = null;
     }
 
     public void MarcarRechazado(string cdrResponse)
@@ -111,10 +131,37 @@ public class Comprobante
 
     public void MarcarContingencia(string motivo)
     {
-        EstadoSunat = EstadoSunat.EnContingencia;
-        CdrResponse = string.IsNullOrWhiteSpace(motivo)
+        var detalle = string.IsNullOrWhiteSpace(motivo)
             ? "SUNAT no respondió dentro del tiempo esperado. Comprobante emitido en contingencia."
             : motivo.Trim();
+
+        EstadoSunat = EstadoSunat.EnContingencia;
+        ContingenciaMotivo = detalle;
+
+        // Si SUNAT ya había devuelto un CDR, se conserva: un reintento fallido
+        // no debe destruir la prueba de la comunicación previa con el OSE.
+        var cdrPrevio = CdrResponse?.TrimStart();
+        if (cdrPrevio is null || !cdrPrevio.StartsWith("<", StringComparison.Ordinal))
+            CdrResponse = detalle;
+
+        ProgramarReintentoAutomatico();
+    }
+
+    /// <summary>
+    /// Backoff acotado (1/5/15/30/60 min). Tras 5 intentos se deja de programar
+    /// automáticamente y queda sólo el reenvío manual desde el API.
+    /// </summary>
+    private void ProgramarReintentoAutomatico()
+    {
+        if (SunatRetryAttempts >= BackoffSunat.Length)
+        {
+            NextSunatRetryAtUtc = null;
+            return;
+        }
+
+        var indice = Math.Min(SunatRetryAttempts, BackoffSunat.Length - 1);
+        NextSunatRetryAtUtc = DateTime.UtcNow.Add(BackoffSunat[indice]);
+        SunatRetryAttempts++;
     }
 
     public void ReabrirParaReintento()
@@ -123,6 +170,10 @@ public class Comprobante
             throw new ComprobanteNoReintentableException(EstadoSunat.ToCode());
 
         EstadoSunat = EstadoSunat.EnviadoSunat;
+
+        // Un reintento manual o del worker toma posesión del comprobante: se
+        // limpia la ventana para que otra réplica no lo reclame a la vez.
+        NextSunatRetryAtUtc = null;
     }
 
     public void RegistrarPdf(string pdfUrl)

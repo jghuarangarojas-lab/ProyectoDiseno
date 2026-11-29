@@ -35,7 +35,10 @@ internal static class CommercialMappings
         Venta venta,
         Comprobante? comprobante,
         Guid? deliveryOrderId = null,
-        string? deliveryError = null) => new(
+        string? deliveryError = null,
+        string estadoVenta = "Confirmada",
+        int deliveryRetryAttempts = 0,
+        string? concurrencyToken = null) => new(
         venta.Id,
         venta.CodigoVenta,
         venta.CajaTurnoId,
@@ -57,7 +60,10 @@ internal static class CommercialMappings
         venta.Detalles.Select(MapDetalle).ToList(),
         comprobante is null ? null : MapComprobante(comprobante),
         deliveryOrderId,
-        deliveryError);
+        deliveryError,
+        estadoVenta,
+        deliveryRetryAttempts,
+        concurrencyToken);
 
     public static VentaSummaryDto MapSummary(Venta venta) => new(
         venta.Id,

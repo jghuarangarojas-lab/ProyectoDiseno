@@ -17,6 +17,12 @@ public sealed class SectorRiego
     public DateTime? FechaFinProgramadaActual { get; private set; }
     public int DuracionSolicitadaActualSegundos { get; private set; }
 
+    /// <summary>
+    /// Momento de la última detención manual o de emergencia. Se usa para
+    /// impedir que la regla de 3 lecturas vuelva a abrir la válvula de inmediato.
+    /// </summary>
+    public DateTime? FechaUltimaDetencionManualUtc { get; private set; }
+
     private SectorRiego()
     {
     }
@@ -112,6 +118,51 @@ public sealed class SectorRiego
         }
 
         Estado = EstadoSectorRiego.EsperandoAckCierre;
+    }
+
+    /// <summary>
+    /// Pone el sector en espera del ACK de cierre también cuando la apertura
+    /// nunca fue confirmada (fallo de hardware o reconciliación tras reinicio).
+    /// </summary>
+    public void SolicitarCierreEmergencia()
+    {
+        if (!EstaActivo)
+        {
+            return;
+        }
+
+        Estado = EstadoSectorRiego.EsperandoAckCierre;
+        FechaFinProgramadaActual = null;
+    }
+
+    /// <summary>
+    /// Registra una detención solicitada por una persona (botón Detener o
+    /// parada de emergencia), no un cierre automático por temporizador.
+    /// </summary>
+    public void RegistrarDetencionManual(DateTime utcNow)
+    {
+        FechaUltimaDetencionManualUtc = utcNow;
+    }
+
+    /// <summary>
+    /// Indica si el sector todavía está en el periodo de gracia posterior a
+    /// una detención manual. Durante ese tiempo no se aceptan riegos automáticos.
+    /// </summary>
+    public bool EstaEnGraciaDetencionManual(DateTime utcNow, TimeSpan gracia)
+    {
+        return FechaUltimaDetencionManualUtc is not null &&
+               utcNow - FechaUltimaDetencionManualUtc.Value < gracia;
+    }
+
+    public int SegundosRestantesGraciaDetencionManual(DateTime utcNow, TimeSpan gracia)
+    {
+        if (FechaUltimaDetencionManualUtc is null)
+        {
+            return 0;
+        }
+
+        var restante = gracia - (utcNow - FechaUltimaDetencionManualUtc.Value);
+        return restante <= TimeSpan.Zero ? 0 : (int)Math.Ceiling(restante.TotalSeconds);
     }
 
     public void ConfirmarCierreHardware()

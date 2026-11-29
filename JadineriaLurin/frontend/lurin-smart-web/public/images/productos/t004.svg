@@ -1,0 +1,9 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Regadera 5L">
+  <rect width="400" height="300" rx="24" fill="#cffafe"/>
+  <circle cx="200" cy="128" r="88" fill="#ffffff" opacity="0.7"/>
+  <path d="M128 196h144l-18 54H146z" fill="#0891b2"/>
+  <path d="M158 196c-8-46 12-82 42-106 30 24 50 60 42 106z" fill="#0891b2" opacity="0.85"/>
+  <path d="M200 90v106" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+  <circle cx="200" cy="128" r="18" fill="#ffffff" opacity="0.9"/>
+  <text x="200" y="274" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#0891b2">Regadera 5L</text>
+</svg>

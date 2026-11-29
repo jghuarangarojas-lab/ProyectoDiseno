@@ -246,6 +246,12 @@ public sealed class StockBatchItemDto
 
     [Range(typeof(decimal), "0.01", "79228162514264337593543950335")]
     public decimal Cantidad { get; set; }
+
+    /// <summary>
+    /// Lote exacto devuelto por el descuento FEFO. En la compensación permite
+    /// reintegrar aunque el lote haya quedado en estado Agotado.
+    /// </summary>
+    public string? CodigoLote { get; set; }
 }
 
 public sealed class DeductStockBatchDto
@@ -255,6 +261,12 @@ public sealed class DeductStockBatchDto
 
     [Required, MinLength(1, ErrorMessage = "La venta debe incluir al menos un item.")]
     public List<StockBatchItemDto> Items { get; set; } = new();
+
+    /// <summary>
+    /// Token optimista opcional (xmin::text). Valores que no sean numéricos,
+    /// como la clave de idempotencia del POS, se ignoran.
+    /// </summary>
+    public string? ConcurrencyToken { get; set; }
 }
 
 public sealed class ReleaseStockBatchDto
@@ -272,7 +284,8 @@ public sealed record StockBatchItemResultDto(
     decimal Cantidad,
     string Estado,
     string? CodigoLote,
-    decimal StockRestante);
+    decimal StockRestante,
+    string? ConcurrencyToken = null);
 
 public sealed record StockBatchResultDto(
     Guid VentaId,
@@ -301,6 +314,7 @@ public sealed class LegacyDeductStockRequest
     public Guid ProductId { get; set; }
     public decimal Quantity { get; set; }
     public string? Reason { get; set; }
+    public string? ConcurrencyToken { get; set; }
 }
 
 public sealed class LegacyDeductStockResponse
@@ -311,4 +325,5 @@ public sealed class LegacyDeductStockResponse
     public decimal StockAvailable { get; set; }
     public decimal StockMinimum { get; set; }
     public bool AlertTriggered { get; set; }
+    public string? ConcurrencyToken { get; set; }
 }

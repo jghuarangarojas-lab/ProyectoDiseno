@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
@@ -17,6 +18,7 @@ public sealed class VehiclesController : ControllerBase
         _dispatchService = dispatchService;
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<VehiculoDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetVehicles(
@@ -27,6 +29,7 @@ public sealed class VehiclesController : ControllerBase
         return Ok(vehiculos);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost]
     [ProducesResponseType<VehiculoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

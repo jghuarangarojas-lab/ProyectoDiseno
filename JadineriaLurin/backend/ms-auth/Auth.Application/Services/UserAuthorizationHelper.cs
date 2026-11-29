@@ -1,4 +1,5 @@
 using Auth.Application.Common.Interfaces;
+using Auth.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Auth.Application.Services;
@@ -32,21 +33,63 @@ internal static class UserAuthorizationHelper
         }
 
         var roleIds = roleLinks.Select(link => link.RolId).Distinct().ToList();
-        var permissions = new List<string>();
+        var rolePermissions = new List<string>();
 
         if (roleIds.Count > 0)
         {
-            permissions = await dbContext.RolPermisos
+            rolePermissions = await dbContext.RolPermisos
                 .AsNoTracking()
                 .Where(link => roleIds.Contains(link.RolId))
                 .Select(link => link.Permiso.CodigoPermiso)
                 .Distinct()
-                .OrderBy(code => code)
                 .ToListAsync(cancellationToken);
         }
+
+        var overrides = await GetOverridesAsync(dbContext, userId, cancellationToken);
+        var denied = overrides
+            .Where(item => item.Tipo == PermisoOverride.Deny)
+            .Select(item => item.CodigoPermiso.ToLowerInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var granted = overrides
+            .Where(item => item.Tipo == PermisoOverride.Grant)
+            .Select(item => item.CodigoPermiso.ToLowerInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var permissions = rolePermissions
+            .Where(code => !denied.Contains(code))
+            .Concat(granted)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(code => code)
+            .ToList();
 
         return (
             roleLinks.Select(link => link.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             permissions);
     }
+
+    public static async Task<List<PermissionOverrideRecord>> GetOverridesAsync(
+        IAuthDbContext dbContext,
+        int userId,
+        CancellationToken cancellationToken)
+    {
+        var overrides = await dbContext.UsuarioPermisos
+            .AsNoTracking()
+            .Where(item => item.UsuarioId == userId)
+            .Select(item => new PermissionOverrideRecord(
+                item.Permiso.PublicId,
+                item.Permiso.CodigoPermiso,
+                item.Permiso.Modulo,
+                item.Permiso.Descripcion,
+                item.Tipo))
+            .ToListAsync(cancellationToken);
+
+        return overrides.OrderBy(item => item.CodigoPermiso).ToList();
+    }
+
+    internal sealed record PermissionOverrideRecord(
+        Guid PermisoId,
+        string CodigoPermiso,
+        string Modulo,
+        string Descripcion,
+        PermisoOverride Tipo);
 }

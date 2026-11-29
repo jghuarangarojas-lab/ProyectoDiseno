@@ -40,8 +40,9 @@ public class User : BaseEntity
     public Role Role { get; private set; } = null!;
 
     public ICollection<LoginHistory> LoginHistories { get; private set; } = new List<LoginHistory>();
-    public ICollection<PasswordRecoveryToken> PasswordRecoveryTokens { get; private set; } = new List<PasswordRecoveryToken>();
+    public ICollection<TokenRecuperacion> TokensRecuperacion { get; private set; } = new List<TokenRecuperacion>();
     public ICollection<UsuarioRol> UsuarioRoles { get; private set; } = new List<UsuarioRol>();
+    public ICollection<UsuarioPermiso> UsuarioPermisos { get; private set; } = new List<UsuarioPermiso>();
     public ICollection<SesionAuditoria> SesionesAuditoria { get; private set; } = new List<SesionAuditoria>();
 
     private User()
@@ -188,6 +189,59 @@ public class User : BaseEntity
         }
 
         PasswordHash = passwordHash;
+    }
+
+    /// <summary>
+    /// Genera un token de recuperación. Los anteriores se invalidan sólo después
+    /// de confirmar que el correo fue entregado: si SMTP falla, el enlace previo
+    /// sigue siendo válido y no se deja al usuario sin recuperación posible.
+    /// Devuelve el token en claro para enviarlo por correo; en BD sólo su hash.
+    /// </summary>
+    public TokenRecuperacion GenerarTokenRecuperacion(
+        string token,
+        DateTime fechaExpiracion,
+        string? ipSolicitud = null)
+    {
+        if (Estado != UsuarioEstado.Activo || !IsActive)
+        {
+            throw new DomainException("El usuario no está activo y no puede recuperar su contraseña.");
+        }
+
+        var recuperacion = TokenRecuperacion.Crear(Id, token, fechaExpiracion, ipSolicitud);
+        TokensRecuperacion.Add(recuperacion);
+        return recuperacion;
+    }
+
+    /// <summary>Invalida los tokens anteriores una vez el nuevo correo fue enviado.</summary>
+    public void ConfirmarEnvioRecuperacion(TokenRecuperacion entregado)
+    {
+        foreach (var tokenVigente in TokensRecuperacion.Where(t => t.EsValido && !ReferenceEquals(t, entregado)))
+        {
+            tokenVigente.MarcarUsado();
+        }
+    }
+
+    /// <summary>
+    /// Valida el token recibido, lo marca como usado y actualiza el hash de la contraseña.
+    /// </summary>
+    public void RestablecerContrasena(string nuevoHash, string token)
+    {
+        if (string.IsNullOrWhiteSpace(nuevoHash))
+        {
+            throw new DomainException("El hash de la contraseña es obligatorio.");
+        }
+
+        var recuperacion = TokensRecuperacion.FirstOrDefault(t => t.CoincideCon(token))
+            ?? throw new DomainException("El token de recuperación es inválido o ha expirado.");
+
+        if (!recuperacion.EsValido)
+        {
+            throw new DomainException("El token de recuperación es inválido o ha expirado.");
+        }
+
+        recuperacion.MarcarUsado();
+        ChangePassword(nuevoHash);
+        DesbloquearUsuario();
     }
 
     public void Deactivate()

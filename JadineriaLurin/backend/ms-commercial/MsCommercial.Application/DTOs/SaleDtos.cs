@@ -90,6 +90,14 @@ public sealed class CreateVentaPosDto
     [Required]
     [MinLength(1)]
     public List<ItemVentaPosDto> Items { get; set; } = new();
+
+    /// <summary>
+    /// xmin::text del lote/insumo leído por el POS. Opcional: el inventario
+    /// vuelve a validarlo con UPDATE ... WHERE xmin::text = @token antes de
+    /// descontar, de modo que una venta concurrent con stock modificado falla
+    /// en vez de sobrevender.
+    /// </summary>
+    public string? ConcurrencyToken { get; set; }
 }
 
 public sealed record DetalleVentaDto(
@@ -159,7 +167,19 @@ public sealed record VentaDetailDto(
     IReadOnlyList<DetalleVentaDto> Items,
     ComprobanteDto? Comprobante,
     Guid? DeliveryOrderId,
-    string? DeliveryError);
+    string? DeliveryError,
+    string EstadoVenta = "Confirmada",
+    int DeliveryRetryAttempts = 0,
+    string? ConcurrencyToken = null);
+
+/// <summary>Venta con entrega logística pendiente de reintento.</summary>
+public sealed record PendingDeliveryDto(
+    Guid VentaId,
+    string CodigoVenta,
+    string EstadoVenta,
+    string? DeliveryError,
+    int Attempts,
+    DateTime NextAttemptAtUtc);
 
 public sealed class VentaQuery
 {

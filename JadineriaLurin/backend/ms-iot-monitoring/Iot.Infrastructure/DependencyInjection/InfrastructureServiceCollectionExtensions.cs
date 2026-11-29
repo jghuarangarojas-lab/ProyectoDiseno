@@ -33,17 +33,21 @@ public static class InfrastructureServiceCollectionExtensions
         var irrigationOptions = configuration.GetSection(IrrigationApiOptions.SectionName).Get<IrrigationApiOptions>()
             ?? new IrrigationApiOptions();
 
-        services.AddHttpClient<IIrrigationClient, IrrigationClient>(client =>
-        {
-            client.BaseAddress = new Uri($"{irrigationOptions.BaseUrl.TrimEnd('/')}/");
-            client.Timeout = TimeSpan.FromSeconds(irrigationOptions.TimeoutSeconds);
-        });
+        var serviceToken = configuration["PlatformSecurity:ServiceToken"];
+        if (string.IsNullOrWhiteSpace(serviceToken))
+            serviceToken = "DEV_INTERNAL_SERVICE_TOKEN_CAMBIAR";
 
-        services.AddHttpClient<IIrrigationTriggerClient, IrrigationTriggerClient>(client =>
+        void ConfigureIrrigationClient(HttpClient client)
         {
             client.BaseAddress = new Uri($"{irrigationOptions.BaseUrl.TrimEnd('/')}/");
             client.Timeout = TimeSpan.FromSeconds(irrigationOptions.TimeoutSeconds);
-        });
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                InternalServiceTokenConstants.HeaderName, serviceToken);
+        }
+
+        services.AddHttpClient<IIrrigationClient, IrrigationClient>(ConfigureIrrigationClient);
+        services.AddHttpClient<IIrrigationTriggerClient, IrrigationTriggerClient>(ConfigureIrrigationClient);
+        services.AddHttpClient<IIrrigationSectorCatalog, IrrigationSectorCatalogClient>(ConfigureIrrigationClient);
 
         services.AddHostedService<MqttTelemetryWorker>();
 

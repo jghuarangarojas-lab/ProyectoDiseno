@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Tierra negra enriquecida">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e7e5e4"/><stop offset="100%" stop-color="#d6d3d1"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <circle cx="200" cy="140" r="96" fill="#fafaf9" opacity=".85"/>
+  <path d="M150 108l50-32 50 32v100a14 14 0 0 1-14 14h-72a14 14 0 0 1-14-14z" fill="#292524"/>
+  <path d="M150 108l50-32 50 32-50 28z" fill="#44403c"/>
+  <path d="M168 152h64v54h-64z" fill="#1c1917"/>
+  <path d="M196 206c-22-10-28-32-16-46 11-12 28-8 34 4 6 14-2 32-18 42z" fill="#4d7c0f"/>
+  <path d="M196 206c0-18 4-30 12-40" fill="none" stroke="#365314" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="182" cy="162" r="4" fill="#a8a29e"/><circle cx="216" cy="172" r="5" fill="#a8a29e"/>
+  <text x="200" y="264" text-anchor="middle" font-family="Arial,sans-serif" font-size="21" font-weight="700" fill="#292524">Tierra negra</text>
+</svg>

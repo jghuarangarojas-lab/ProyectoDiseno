@@ -27,6 +27,23 @@ public sealed class IrrigationSchedulerWorker : BackgroundService
     {
         _logger.LogInformation("IrrigationSchedulerWorker iniciado (intervalo {Interval})", Interval);
 
+        // Antes del primer ciclo: cerrar preventivamente órdenes que quedaron
+        // activas tras un SIGKILL/reinicio (válvula potencialmente abierta).
+        try
+        {
+            using var startupScope = _scopeFactory.CreateScope();
+            var startupControl = startupScope.ServiceProvider.GetRequiredService<IIrrigationControlService>();
+            await startupControl.ReconcileOnStartupAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "No se pudo reconciliar el estado de riego al arrancar");
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try

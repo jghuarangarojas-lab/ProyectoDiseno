@@ -5,6 +5,7 @@ import { RefreshIcon } from '../../../components/icons';
 import { formatDateTime } from '../../../utils/iot';
 import { DeviceFormModal } from '../components/DeviceFormModal';
 import { ThresholdConfigModal } from '../components/ThresholdConfigModal';
+import { useIotRealtime } from '../hooks/useIotRealtime';
 import { iotApi, toUserMessage } from '../services/iotApi';
 import type {
   DispositivoEsp32Dto,
@@ -80,6 +81,18 @@ export function DevicesConfigPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Antes el estado de conexión solo se actualizaba al pulsar "Actualizar".
+  // Ahora los cambios del hub se reflejan solos, sin polling agresivo.
+  const handleRealtimeStateChange = useCallback(() => {
+    void loadData(true);
+  }, [loadData]);
+
+  useIotRealtime({
+    onDeviceUpdated: handleRealtimeStateChange,
+    onSensorOfflineAlert: handleRealtimeStateChange,
+    onLowBatteryAlert: handleRealtimeStateChange,
+  });
 
   const handleToggle = async (device: DispositivoEsp32Dto) => {
     setTogglingId(device.id);

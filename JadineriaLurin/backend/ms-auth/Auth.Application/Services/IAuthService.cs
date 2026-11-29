@@ -10,7 +10,10 @@ public interface IAuthService
         string? userAgent,
         CancellationToken cancellationToken = default);
 
-    Task ForgotPasswordAsync(ForgotPasswordRequestDto request, CancellationToken cancellationToken = default);
+    Task ForgotPasswordAsync(
+        ForgotPasswordRequestDto request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
 
     Task ResetPasswordAsync(ResetPasswordRequestDto request, CancellationToken cancellationToken = default);
 }

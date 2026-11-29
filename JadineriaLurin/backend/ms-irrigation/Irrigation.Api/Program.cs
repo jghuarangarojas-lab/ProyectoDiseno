@@ -6,6 +6,7 @@ using Irrigation.Application;
 using Irrigation.Application.Interfaces.Realtime;
 using Irrigation.Infrastructure;
 using Irrigation.Infrastructure.Persistence;
+using LurinSmart.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -14,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddSingleton<IrrigationHubNotifier>();
 builder.Services.AddSingleton<IIrrigationStateNotifier>(provider =>
     provider.GetRequiredService<IrrigationHubNotifier>());
@@ -54,6 +56,9 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey))
         };
+
+        // Revocación inmediata contra ms-auth (jti + usuario), no sólo expiración.
+        options.UsePlatformTokenValidation();
     });
 
 builder.Services.AddAuthorization();
@@ -72,6 +77,8 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+// Debe ir después del middleware de excepciones del servicio: traduce DbException a 503.
+app.UseDatabaseFailover();
 
 if (!app.Environment.IsProduction())
 {
@@ -81,7 +88,11 @@ if (!app.Environment.IsProduction())
 
 app.UseCors("frontend");
 app.UseAuthentication();
+app.UseInternalServiceAuthentication();
 app.UseAuthorization();
+app.MapDatabaseFailoverHealth();
+// Liveness del clúster YARP y del healthcheck de Compose (sin acceso a BD).
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", service = "ms-irrigation" }));
 app.MapControllers();
 app.MapHub<IrrigationHub>("/hubs/irrigation");
 
@@ -113,5 +124,5 @@ public sealed class JwtOptions
     public string Issuer { get; set; } = "ms-auth";
     public string Audience { get; set; } = "jardineria-lurin";
     public string SecretKey { get; set; } = string.Empty;
-    public int ExpirationMinutes { get; set; } = 480;
+    public int ExpirationMinutes { get; set; } = 15;
 }

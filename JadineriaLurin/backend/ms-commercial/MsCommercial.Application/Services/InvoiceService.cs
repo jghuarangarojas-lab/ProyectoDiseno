@@ -78,6 +78,103 @@ public sealed class InvoiceService : IInvoiceService
     {
         var (comprobante, venta) = await LoadAsync(comprobanteId, cancellationToken);
 
+        // El reenvío usa el XML firmado que ya se generó al emitir: nunca se
+        // regenera el documento (cambiaría el digest y el QR ya entregados).
+        if (string.IsNullOrWhiteSpace(comprobante.XmlContent))
+            throw new ComprobanteInvalidoException(
+                "No existe XML firmado para reenviar. No se puede reintentar SUNAT.");
+
+        await ReintentarAsync(comprobante, venta, cancellationToken);
+        return CommercialMappings.MapComprobante(comprobante);
+    }
+
+    public async Task<int> RetryPendingSunatAsync(CancellationToken cancellationToken = default)
+    {
+        var pendientes = await _comprobanteRepository.ListPendingSunatRetryAsync(cancellationToken);
+        var procesados = 0;
+
+        foreach (var comprobante in pendientes)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                break;
+
+            if (string.IsNullOrWhiteSpace(comprobante.XmlContent))
+            {
+                _logger.LogWarning(
+                    "No se puede reenviar {Comprobante}: no existe XML firmado.",
+                    comprobante.NumeroCompleto);
+                continue;
+            }
+
+            var venta = comprobante.Venta
+                ?? await _ventaRepository.GetByIdAsync(comprobante.VentaId, cancellationToken);
+
+            if (venta is null)
+            {
+                _logger.LogWarning(
+                    "No se puede reenviar {Comprobante}: no se encontró la venta {VentaId}.",
+                    comprobante.NumeroCompleto, comprobante.VentaId);
+                continue;
+            }
+
+            try
+            {
+                await ReintentarAsync(comprobante, venta, cancellationToken);
+                procesados++;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "El worker no pudo reenviar {Comprobante}.", comprobante.NumeroCompleto);
+            }
+        }
+
+        return procesados;
+    }
+
+    public async Task<int> RetryPendingPdfAsync(CancellationToken cancellationToken = default)
+    {
+        var pendientes = await _comprobanteRepository.ListPendingPdfAsync(cancellationToken);
+        var generados = 0;
+
+        foreach (var comprobante in pendientes)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                break;
+
+            try
+            {
+                var venta = comprobante.Venta
+                    ?? await _ventaRepository.GetByIdAsync(comprobante.VentaId, cancellationToken)
+                    ?? throw new VentaNotFoundException(comprobante.VentaId);
+
+                var pdf = _pdfGenerator.Generate(venta, comprobante);
+                var url = await _receiptStorage.SaveAsync(comprobante.Id, pdf, cancellationToken);
+                comprobante.RegistrarPdf(url);
+                await _comprobanteRepository.SaveChangesAsync(cancellationToken);
+                generados++;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudo regenerar el PDF de {Comprobante}.", comprobante.NumeroCompleto);
+            }
+        }
+
+        return generados;
+    }
+
+    private async Task ReintentarAsync(
+        Domain.Entities.Comprobante comprobante,
+        Domain.Entities.Venta venta,
+        CancellationToken cancellationToken)
+    {
         comprobante.ReabrirParaReintento();
 
         SunatSendResult result;
@@ -85,7 +182,7 @@ public sealed class InvoiceService : IInvoiceService
         {
             result = await _sunat.SendAsync(comprobante, venta, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
             _logger.LogError(ex, "Reintento SUNAT falló para {Comprobante}.", comprobante.NumeroCompleto);
             result = new SunatSendResult(
@@ -114,8 +211,6 @@ public sealed class InvoiceService : IInvoiceService
         _logger.LogInformation(
             "Reenvío SUNAT de {Comprobante}: {Estado}.",
             comprobante.NumeroCompleto, comprobante.EstadoSunat.ToCode());
-
-        return CommercialMappings.MapComprobante(comprobante);
     }
 
     private async Task<(Domain.Entities.Comprobante Comprobante, Domain.Entities.Venta Venta)> LoadAsync(

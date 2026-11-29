@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsInventory.Application.DTOs;
 using MsInventory.Application.Interfaces;
+using MsInventory.Application.Validation;
 
 namespace MsInventory.Api.Controllers;
 
@@ -10,7 +12,11 @@ namespace MsInventory.Api.Controllers;
 [Produces("application/json")]
 public sealed class InventoryController : ControllerBase
 {
-    private const long MaxEvidencePhotoBytes = 10 * 1024 * 1024;
+    private const long MaxEvidencePhotoBytes = ImageUploadValidation.MaxFileSizeBytes;
+
+    // 10 MB de evidencia + margen para el multipart; el exceso se rechaza en
+    // código con 400 (el middleware traduce el 413 del servidor).
+    private const long MaxRequestSizeBytes = 11 * 1024 * 1024;
 
     private readonly IInventoryService _inventoryService;
 
@@ -20,6 +26,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpGet("products")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<ProductDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SearchProducts([FromQuery] ProductSearchQuery query, CancellationToken cancellationToken)
     {
@@ -27,7 +34,18 @@ public sealed class InventoryController : ControllerBase
         return Ok(products);
     }
 
+    [HttpPost("products")]
+    [Authorize(Policy = "inventory.write")]
+    [ProducesResponseType<ProductDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CreateProduct([FromBody] CreateProductDto request, CancellationToken cancellationToken)
+    {
+        var product = await _inventoryService.CreateProductAsync(request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, product);
+    }
+
     [HttpGet("products/{productId:guid}")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<ProductDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetProduct(Guid productId, CancellationToken cancellationToken)
@@ -37,6 +55,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpPost("entries")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<IReadOnlyList<InventoryEntryDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> RegisterEntryBatch([FromBody] RegisterEntryBatchRequest request, CancellationToken cancellationToken)
     {
@@ -45,8 +64,9 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpPost("mermas")]
+    [Authorize(Policy = "inventory.write")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxEvidencePhotoBytes)]
+    [RequestSizeLimit(MaxRequestSizeBytes)]
     [ProducesResponseType<MermaRecordDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -73,6 +93,20 @@ public sealed class InventoryController : ControllerBase
         await form.EvidencePhoto.CopyToAsync(photoStream, cancellationToken);
         photoStream.Position = 0;
 
+        var validationError = ImageUploadValidation.Validate(
+            photoStream, form.EvidencePhoto.FileName, "La foto de evidencia");
+        if (validationError is not null)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Foto de evidencia inválida",
+                Detail = validationError
+            });
+        }
+
+        photoStream.Position = 0;
+
         var merma = await _inventoryService.RegisterMermaAsync(new RegisterMermaCommand
         {
             ProductId = form.ProductId,
@@ -86,6 +120,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpGet("mermas")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<MermaRecordDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMermas(
         [FromQuery] Guid? productId,
@@ -99,6 +134,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpGet("mermas/{mermaId:guid}")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<MermaRecordDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetMerma(Guid mermaId, CancellationToken cancellationToken)
@@ -108,6 +144,7 @@ public sealed class InventoryController : ControllerBase
     }
 
     [HttpPost("mermas/{mermaId:guid}/review")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<MermaRecordDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -120,6 +157,7 @@ public sealed class InventoryController : ControllerBase
     // El descuento de stock (contrato legacy y batch FEFO) se atiende en StockController.
 
     [HttpGet("shopping-list")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<ShoppingListItemDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetShoppingList(CancellationToken cancellationToken)
     {

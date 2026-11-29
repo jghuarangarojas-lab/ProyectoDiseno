@@ -52,7 +52,8 @@ public class Venta
         bool requiereEnvio,
         IReadOnlyList<ItemVentaInput> items,
         DescuentoMayorista politicaMayorista,
-        DateTime? fechaVenta = null)
+        DateTime? fechaVenta = null,
+        Guid? id = null)
     {
         if (string.IsNullOrWhiteSpace(codigoVenta))
             throw new CommercialDomainException("El código de venta es obligatorio.");
@@ -73,7 +74,7 @@ public class Venta
 
         var venta = new Venta
         {
-            Id = Guid.NewGuid(),
+            Id = id ?? Guid.NewGuid(),
             CodigoVenta = codigoVenta.Trim(),
             CajaTurnoId = cajaTurnoId,
             FechaVenta = (fechaVenta ?? DateTime.UtcNow).ToUniversalTime(),

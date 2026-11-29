@@ -29,6 +29,7 @@ public static class DependencyInjection
                 .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IInventoryRepository, InventoryRepository>();
+        services.AddScoped<IStockDeductionStore, StockDeductionStore>();
         services.AddScoped<IInventoryCatalogRepository, InventoryCatalogRepository>();
         services.AddScoped<IInventoryUnitOfWork, InventoryUnitOfWork>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();

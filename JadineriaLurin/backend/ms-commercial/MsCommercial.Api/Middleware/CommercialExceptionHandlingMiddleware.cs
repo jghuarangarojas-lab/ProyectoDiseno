@@ -39,6 +39,7 @@ public sealed class CommercialExceptionHandlingMiddleware
             CajaTurnoNotFoundException => (StatusCodes.Status404NotFound, "Turno de caja no encontrado"),
             NotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado"),
 
+            IdempotencyConflictException => (StatusCodes.Status409Conflict, "Clave de idempotencia ya utilizada"),
             CajaYaAbiertaException => (StatusCodes.Status409Conflict, "Caja ya abierta"),
             ComprobanteNoReintentableException => (StatusCodes.Status409Conflict, "Reenvío SUNAT no permitido"),
 

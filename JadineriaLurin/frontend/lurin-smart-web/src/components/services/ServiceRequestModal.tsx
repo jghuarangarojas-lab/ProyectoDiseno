@@ -5,7 +5,6 @@ import { Modal } from '../common/Modal';
 import { servicesApi, toServicesUserMessage } from '../../services/servicesApi';
 import type { ProyectoDetail, ServicioCatalogo } from '../../types/services.types';
 import { formatCurrency, uuid } from './serviceUtils';
-import { getCodeInputClass } from '../../utils/codeInputClass';
 
 interface ServiceRequestModalProps {
   isOpen: boolean;
@@ -78,20 +77,6 @@ export function ServiceRequestModal({
           <p className="text-xs text-emerald-700">
             Precio referencial {formatCurrency(servicio.precioReferencial)}
           </p>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="sr-cliente">
-            ID de cliente (UUID)
-          </label>
-          <input
-            id="sr-cliente"
-            value={clienteId}
-            onChange={(event) => setClienteId(event.target.value)}
-            className={getCodeInputClass(clienteId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1')}
-            placeholder="00000000-0000-0000-0000-000000000000"
-            required
-          />
         </div>
 
         <div>

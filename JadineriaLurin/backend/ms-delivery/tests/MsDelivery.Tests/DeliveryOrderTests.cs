@@ -13,14 +13,16 @@ public class DeliveryOrderTests
         var order = new DeliveryOrder
         {
             Id = Guid.NewGuid(),
-            OrderCode = "ORD-001",
-            CustomerName = "Test",
-            CustomerPhone = "999999999",
-            DeliveryAddress = "Address",
-            District = "Lurin",
-            ItemsSummary = "[]",
+            SaleId = Guid.NewGuid(),
+            Address = "Av. Los Jardines 123, Lurín",
+            DeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            DeliveryTime = new TimeOnly(10, 30),
+            Phone = "999999999",
+            Reference = "Casa con reja verde",
+            RequiredCapacity = CapacityLevel.Small,
             Status = DeliveryStatus.Pending,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
         };
         Assert.Equal(DeliveryStatus.Pending, order.Status);
     }

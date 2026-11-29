@@ -113,6 +113,8 @@ export interface AlertaVivo {
   titulo: string;
   mensaje: string;
   timestamp: string;
+  /** Id de la alerta persistida en ms-iot, cuando aplica "Marcar como resuelto". */
+  serverAlertId?: string;
 }
 
 // Tipos legacy reutilizados por las pantallas anteriores y el módulo nuevo.

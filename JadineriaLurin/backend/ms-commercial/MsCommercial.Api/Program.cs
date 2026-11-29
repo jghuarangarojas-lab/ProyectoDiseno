@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using LurinSmart.Persistence;
 using MsCommercial.Api.Middleware;
 using MsCommercial.Application;
 using MsCommercial.Infrastructure;
@@ -12,6 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -73,6 +75,9 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey))
         };
+
+        // Revocación inmediata contra ms-auth (jti + usuario), no sólo expiración.
+        options.UsePlatformTokenValidation();
     });
 
 builder.Services.AddAuthorization();
@@ -89,6 +94,8 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
 var app = builder.Build();
 
 app.UseMiddleware<CommercialExceptionHandlingMiddleware>();
+// Debe ir después del middleware de excepciones del servicio: traduce DbException a 503.
+app.UseDatabaseFailover();
 
 if (!app.Environment.IsProduction())
 {
@@ -107,9 +114,14 @@ using (var scope = app.Services.CreateScope())
 
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.UseInternalServiceAuthentication();
 app.UseAuthorization();
 
+app.MapDatabaseFailoverHealth();
 app.MapControllers();
+
+// Liveness usado por el readiness del gateway y por el healthcheck de Compose.
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", service = "ms-commercial" }));
 
 // Endpoint de salud para orquestadores y para validar el enrutamiento del gateway.
 app.MapGet("/api/commercial/health", () => Results.Ok(new
@@ -128,5 +140,5 @@ public sealed class JwtOptions
     public string Issuer { get; set; } = "ms-auth";
     public string Audience { get; set; } = "jardineria-lurin";
     public string SecretKey { get; set; } = string.Empty;
-    public int ExpirationMinutes { get; set; } = 480;
+    public int ExpirationMinutes { get; set; } = 15;
 }

@@ -9,10 +9,11 @@ public interface IAuthDbContext
     DbSet<Role> Roles { get; }
     DbSet<Permiso> Permisos { get; }
     DbSet<UsuarioRol> UsuarioRoles { get; }
+    DbSet<UsuarioPermiso> UsuarioPermisos { get; }
     DbSet<RolPermiso> RolPermisos { get; }
     DbSet<SesionAuditoria> SesionesAuditoria { get; }
     DbSet<LoginHistory> LoginHistories { get; }
-    DbSet<PasswordRecoveryToken> PasswordRecoveryTokens { get; }
+    DbSet<TokenRecuperacion> TokensRecuperacion { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

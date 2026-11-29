@@ -31,6 +31,8 @@ export const ForgotPasswordPage: React.FC = () => {
     } catch (err) {
       if (isAxiosError(err) && !err.response) {
         setError('No se pudo conectar con el servicio de autenticación. Verifica que ms-auth esté disponible.');
+      } else if (isAxiosError(err) && typeof err.response?.data?.error === 'string') {
+        setError(err.response.data.error);
       } else {
         setError('No se pudo procesar la solicitud. Intenta nuevamente.');
       }

@@ -118,10 +118,10 @@ export function SectorTelemetryCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-extrabold text-slate-800">
-            Sector {sector.codigoSector || sector.sectorId}
+            Sector {sector.codigoSector || 'sin código'}
           </h3>
           <p className="mt-0.5 text-[11px] text-slate-400">
-            {sector.sectorId}
+            {sector.lecturasConsecutivas} lecturas consecutivas
           </p>
         </div>
         <span

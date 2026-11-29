@@ -26,4 +26,21 @@ public sealed class PumpConfigRepository : IPumpConfigRepository
 
         return config;
     }
+
+    public async Task<ConfiguracionBomba> GetLockedOrCreateAsync(CancellationToken cancellationToken = default)
+    {
+        // Npgsql EF 8 no expone ForUpdate() como extensión LINQ; se aplica el
+        // bloqueo con SQL parametrizado dentro de la transacción del llamador.
+        var config = await _dbContext.ConfiguracionesBomba
+            .FromSqlInterpolated($"SELECT * FROM irrigation.pump_config WHERE id = {ConfiguracionBomba.DefaultId} FOR UPDATE")
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (config is null)
+        {
+            config = ConfiguracionBomba.CreateDefault();
+            await _dbContext.ConfiguracionesBomba.AddAsync(config, cancellationToken);
+        }
+
+        return config;
+    }
 }

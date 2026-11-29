@@ -17,6 +17,16 @@ public sealed class IrrigationControlService : IIrrigationControlService
 {
     private const int MaxOrderHistoryLimit = 200;
     private const int DefaultOrderHistoryLimit = 50;
+    private const int MaxReintentosCierre = 3;
+
+    /// <summary>
+    /// Tras una detención manual o de emergencia se bloquean los riegos
+    /// automáticos durante 5 minutos para que la regla de 3 lecturas no vuelva
+    /// a abrir la válvula (típico cuando el sensor está en aire seco y lee 0%).
+    /// El riego manual sigue disponible de inmediato.
+    /// </summary>
+    private static readonly TimeSpan GraciaDetencionManual = TimeSpan.FromMinutes(5);
+    private const string EstadoOrdenSuprimida = "SuprimidaGraciaDetencion";
 
     private readonly IPumpConfigRepository _pumpRepository;
     private readonly ISectorRiegoRepository _sectorRepository;
@@ -120,18 +130,25 @@ public sealed class IrrigationControlService : IIrrigationControlService
         var sector = await GetRequiredSectorAsync(sectorId, cancellationToken);
         var order = await _orderRepository.GetLastActiveBySectorAsync(sectorId, cancellationToken);
 
+        // La gracia se cuenta desde que la persona pulsa Detener, incluso si no
+        // había una orden activa. Así un sensor en aire seco no vuelve a abrir la
+        // válvula a los segundos por la regla de 3 lecturas.
+        sector.RegistrarDetencionManual(now);
+
         if (order is not null)
         {
             if (order.EstadoOrden == EstadoOrdenRiego.EnEjecucion && !order.SolicitudCierreEnviada)
             {
                 sector.MarcarEsperandoCierre();
-                order.MarcarCierreSolicitado();
+                order.MarcarCierreSolicitado(now);
                 await PublishCloseAsync(order, sector, cancellationToken);
             }
             else if (order.EstadoOrden == EstadoOrdenRiego.PendienteAck)
             {
-                order.CancelarPorEmergencia(now, motivo);
-                sector.CancelarPorEmergencia();
+                // No se da la orden por terminada hasta recibir el ACK CLOSED:
+                // la válvula puede estar abierta aunque no llegara el ACK OPEN.
+                order.SolicitarCierreEmergencia(now, motivo);
+                sector.SolicitarCierreEmergencia();
                 await PublishCloseAsync(order, sector, cancellationToken, force: true);
             }
         }
@@ -204,12 +221,14 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
         foreach (var orden in ordenes)
         {
-            orden.CancelarPorEmergencia(now, "Parada de emergencia: cierre inmediato de todas las válvulas.");
+            var motivo = "Parada de emergencia: cierre inmediato de todas las válvulas.";
+            orden.SolicitarCierreEmergencia(now, motivo);
 
             var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
             if (sector is not null)
             {
-                sector.CancelarPorEmergencia();
+                sector.RegistrarDetencionManual(now);
+                sector.SolicitarCierreEmergencia();
                 await PublishCloseAsync(orden, sector, cancellationToken, force: true);
                 await SafeNotifyCountdownAsync(MapCountdown(sector, orden, now), cancellationToken);
             }
@@ -224,7 +243,7 @@ public sealed class IrrigationControlService : IIrrigationControlService
             FechaUtc = now
         }, cancellationToken);
 
-        _logger.LogWarning("Parada de emergencia activada. Órdenes canceladas: {Count}", ordenes.Count);
+        _logger.LogWarning("Parada de emergencia activada. Cierres solicitados: {Count}", ordenes.Count);
     }
 
     public async Task ResetEmergencyAsync(CancellationToken cancellationToken = default)
@@ -253,32 +272,53 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
     public async Task HandleValveAckAsync(ValveAckMessage ack, CancellationToken cancellationToken = default)
     {
+        // El ACK compite con el watchdog y con Stop/EmergencyStop: mismo gate que
+        // las demás operaciones para evitar estados divididos.
+        using var gate = await _gate.AcquireAsync(cancellationToken);
+
         var now = UtcNow;
-        var sector = await ResolveSectorAsync(ack, cancellationToken);
-        if (sector is null)
+
+        // Sin correlación explícita un ACK tardío podría cerrar la orden equivocada.
+        if (!ack.OrdenRiegoId.HasValue)
         {
             _logger.LogWarning(
-                "ACK {ActionAck} ignorado: no se encontró el sector {CodigoSector}",
+                "ACK {ActionAck} ignorado: falta ordenRiegoId (sector {CodigoSector}, commandId {CommandId})",
                 ack.ActionAck,
-                ack.CodigoSector);
+                ack.CodigoSector,
+                ack.CommandId);
             return;
         }
 
-        var orden = ack.OrdenRiegoId.HasValue
-            ? await _orderRepository.GetByIdAsync(ack.OrdenRiegoId.Value, cancellationToken)
-            : await _orderRepository.GetLastActiveBySectorAsync(sector.Id, cancellationToken);
-
+        var orden = await _orderRepository.GetByIdAsync(ack.OrdenRiegoId.Value, cancellationToken);
         if (orden is null)
         {
             _logger.LogWarning(
-                "ACK {ActionAck} ignorado: no se encontró orden activa para {CodigoSector}",
+                "ACK {ActionAck} ignorado: no existe la orden {OrdenRiegoId}",
                 ack.ActionAck,
-                sector.CodigoSector);
+                ack.OrdenRiegoId.Value);
+            return;
+        }
+
+        var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
+        if (sector is null)
+        {
+            _logger.LogWarning(
+                "ACK {ActionAck} ignorado: no existe el sector {SectorId} de la orden {OrdenRiegoId}",
+                ack.ActionAck,
+                orden.SectorId,
+                orden.Id);
             return;
         }
 
         var actionAck = (ack.ActionAck ?? string.Empty).Trim().ToUpperInvariant();
         var config = await _pumpRepository.GetOrCreateAsync(cancellationToken);
+
+        // QoS 1 puede entregar el mismo ACK más de una vez. Se recuerda el estado
+        // previo para no volver a emitir eventos SignalR si el ACK es duplicado.
+        var estadoOrdenAntes = orden.EstadoOrden;
+        var estadoSectorAntes = sector.Estado;
+        var estadoBombaAntes = config.EstadoBomba;
+        var ultimoApagadoAntes = config.UltimoApagado;
 
         switch (actionAck)
         {
@@ -298,21 +338,20 @@ public sealed class IrrigationControlService : IIrrigationControlService
                 {
                     orden.ConfirmarCierre(now);
                 }
+                else if (orden.EstadoOrden == EstadoOrdenRiego.PendienteAck)
+                {
+                    // Llegó CLOSE antes del OPEN: la válvula está cerrada, pero el
+                    // riego nunca arrancó. No se confirma una apertura falsa.
+                    orden.MarcarTimeoutAck(now, "ACK CLOSED recibido antes que ACK OPEN.");
+                    sector.MarcarFalloHardware();
+                }
 
                 if (sector.EstaActivo)
                 {
                     sector.ConfirmarCierreHardware();
                 }
 
-                var activasDespues = Math.Max(0, await _sectorRepository.CountActiveAsync(cancellationToken) - (eraActivo ? 1 : 0));
-                if (activasDespues == 0)
-                {
-                    config.RegistrarCierre(now, activasDespues);
-                }
-                else
-                {
-                    config.RefrescarEstado(now, activasDespues);
-                }
+                await RegistrarCierreBombaAsync(config, now, eraActivo ? 1 : 0, cancellationToken);
 
                 break;
 
@@ -322,6 +361,21 @@ public sealed class IrrigationControlService : IIrrigationControlService
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var huboCambioDeEstado =
+            estadoOrdenAntes != orden.EstadoOrden ||
+            estadoSectorAntes != sector.Estado ||
+            estadoBombaAntes != config.EstadoBomba ||
+            ultimoApagadoAntes != config.UltimoApagado;
+
+        if (!huboCambioDeEstado)
+        {
+            _logger.LogDebug(
+                "ACK {ActionAck} duplicado para la orden {OrdenId}: sin cambio de estado; se omiten notificaciones.",
+                actionAck,
+                orden.Id);
+            return;
+        }
 
         await SafeNotifyHardwareAckAsync(new HardwareAckEventDto
         {
@@ -338,6 +392,48 @@ public sealed class IrrigationControlService : IIrrigationControlService
         await SafeNotifyCountdownAsync(MapCountdown(sector, orden, now), cancellationToken);
     }
 
+    public async Task ReconcileOnStartupAsync(CancellationToken cancellationToken = default)
+    {
+        using var gate = await _gate.AcquireAsync(cancellationToken);
+
+        var now = UtcNow;
+        var ordenes = new List<OrdenRiego>();
+        ordenes.AddRange(await _orderRepository.ListPendingAsync(cancellationToken));
+        ordenes.AddRange(await _orderRepository.ListExecutingAsync(cancellationToken));
+
+        var reconciliadas = 0;
+        foreach (var orden in ordenes)
+        {
+            var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
+            if (sector is null || !sector.EstaActivo)
+            {
+                continue;
+            }
+
+            var motivo = "Reconciliación tras reinicio: cierre preventivo de válvula huérfana.";
+            orden.SolicitarCierreEmergencia(now, motivo);
+            sector.SolicitarCierreEmergencia();
+            await PublishCloseAsync(orden, sector, cancellationToken, force: true);
+            await SafeNotifyPumpAlertAsync(new PumpAlertDto
+            {
+                TipoAlerta = "RECONCILIACION_ARRANQUE",
+                Motivo = motivo,
+                SectorId = sector.Id,
+                CodigoSector = sector.CodigoSector,
+                FechaUtc = now
+            }, cancellationToken);
+            reconciliadas++;
+        }
+
+        if (reconciliadas > 0)
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            _logger.LogWarning(
+                "Reconciliación de arranque: CLOSE enviado para {Count} orden(es) activa(s)",
+                reconciliadas);
+        }
+    }
+
     public async Task RunScheduledChecksAsync(CancellationToken cancellationToken = default)
     {
         using var gate = await _gate.AcquireAsync(cancellationToken);
@@ -346,6 +442,9 @@ public sealed class IrrigationControlService : IIrrigationControlService
         var config = await _pumpRepository.GetOrCreateAsync(cancellationToken);
         config.RefrescarEstado(now, await _sectorRepository.CountActiveAsync(cancellationToken));
         var huboCambios = false;
+        // Los cambios de estado aún no están en BD: CountActiveAsync los vería como
+        // activos. Se descuentan del total para no reactivar la bomba por error.
+        var sectoresDesactivados = 0;
 
         foreach (var orden in await _orderRepository.ListPendingAsync(cancellationToken))
         {
@@ -357,12 +456,16 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
             orden.MarcarTimeoutAck(now, $"Timeout de ACK después de {config.TimeoutAckSegundos} segundos.");
             var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
-            if (sector is not null && sector.EstaActivo)
+            var eraActivo = sector is not null && sector.EstaActivo;
+            if (sector is not null && eraActivo)
             {
                 sector.MarcarFalloHardware();
+                sectoresDesactivados++;
                 await PublishCloseAsync(orden, sector, cancellationToken, force: true);
                 await SafeNotifyCountdownAsync(MapCountdown(sector, orden, now), cancellationToken);
             }
+
+            await RegistrarCierreBombaAsync(config, now, eraActivo ? 1 : 0, cancellationToken);
 
             huboCambios = true;
             await SafeNotifyPumpAlertAsync(new PumpAlertDto
@@ -379,12 +482,46 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
         foreach (var orden in await _orderRepository.ListExecutingAsync(cancellationToken))
         {
+            var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
+
             if (orden.SolicitudCierreEnviada)
             {
+                // El watchdog es el único productor de reintentos de CLOSE.
+                if (sector is null || !sector.EstaActivo)
+                {
+                    continue;
+                }
+
+                if (orden.ReintentarCierre(now, config.TimeoutAckSegundos, MaxReintentosCierre))
+                {
+                    await PublishCloseAsync(orden, sector, cancellationToken);
+                    _logger.LogWarning(
+                        "Reenvío de CLOSE para la orden {OrdenId} (intento {Intento}/{Maximo})",
+                        orden.Id, orden.IntentosCierre, MaxReintentosCierre);
+                    huboCambios = true;
+                    continue;
+                }
+
+                if (orden.AgotoReintentosCierre(MaxReintentosCierre))
+                {
+                    orden.MarcarFalloCierre(now, $"Sin ACK CLOSED tras {MaxReintentosCierre} reintentos.");
+                    sector.MarcarFalloHardware();
+                    sectoresDesactivados++;
+                    await RegistrarCierreBombaAsync(config, now, 1, cancellationToken);
+                    await SafeNotifyPumpAlertAsync(new PumpAlertDto
+                    {
+                        TipoAlerta = "TIMEOUT_ACK_CIERRE",
+                        Motivo = "No se recibió ACK CLOSED tras agotar los reintentos.",
+                        SectorId = orden.SectorId,
+                        CodigoSector = orden.CodigoSector,
+                        FechaUtc = now
+                    }, cancellationToken);
+                    huboCambios = true;
+                }
+
                 continue;
             }
 
-            var sector = await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
             if (sector is null || sector.FechaFinProgramadaActual is null)
             {
                 continue;
@@ -396,7 +533,7 @@ public sealed class IrrigationControlService : IIrrigationControlService
             }
 
             sector.MarcarEsperandoCierre();
-            orden.MarcarCierreSolicitado();
+            orden.MarcarCierreSolicitado(now);
             await PublishCloseAsync(orden, sector, cancellationToken);
             await SafeNotifyCountdownAsync(MapCountdown(sector, orden, now), cancellationToken);
             huboCambios = true;
@@ -404,8 +541,34 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
         if (huboCambios)
         {
-            config.RefrescarEstado(now, await _sectorRepository.CountActiveAsync(cancellationToken));
+            config.RefrescarEstado(
+                now,
+                Math.Max(0, await _sectorRepository.CountActiveAsync(cancellationToken) - sectoresDesactivados));
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Registra el apagado de la bomba descontando los sectores que acaban de
+    /// desactivarse en memoria (SaveChanges todavía no los persistió).
+    /// </summary>
+    private async Task RegistrarCierreBombaAsync(
+        ConfiguracionBomba config,
+        DateTime now,
+        int sectoresDesactivadosEnMemoria,
+        CancellationToken cancellationToken)
+    {
+        var activasDespues = Math.Max(
+            0,
+            await _sectorRepository.CountActiveAsync(cancellationToken) - sectoresDesactivadosEnMemoria);
+
+        if (activasDespues == 0)
+        {
+            config.RegistrarCierre(now, activasDespues);
+        }
+        else
+        {
+            config.RefrescarEstado(now, activasDespues);
         }
     }
 
@@ -444,7 +607,31 @@ public sealed class IrrigationControlService : IIrrigationControlService
                 $"No existe el sector de riego '{(sectorId != Guid.Empty ? sectorId.ToString() : codigoSector)}'.");
         }
 
-        var config = await _pumpRepository.GetOrCreateAsync(cancellationToken);
+        if (origen == OrigenOrden.AutomaticoIoT &&
+            sector.EstaEnGraciaDetencionManual(now, GraciaDetencionManual))
+        {
+            var segundosGracia = sector.SegundosRestantesGraciaDetencionManual(now, GraciaDetencionManual);
+            _logger.LogInformation(
+                "Riego automático suprimido en {CodigoSector}: faltan {Segundos}s de gracia tras la detención manual",
+                sector.CodigoSector,
+                segundosGracia);
+
+            return new OrderRequestResultDto
+            {
+                Id = Guid.Empty,
+                SectorId = sector.Id,
+                CodigoSector = sector.CodigoSector,
+                EstadoSector = sector.Estado.ToString(),
+                EstadoOrden = EstadoOrdenSuprimida,
+                SegundosRestantes = segundosGracia,
+                Origen = origen.ToString()
+            };
+        }
+
+        // SELECT … FOR UPDATE sobre la bomba serializa la reserva de capacidad
+        // entre réplicas; el gate local evita además carreras intra-proceso.
+        await using var transaction = await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        var config = await _pumpRepository.GetLockedOrCreateAsync(cancellationToken);
         var activas = await _sectorRepository.CountActiveAsync(cancellationToken);
         config.RefrescarEstado(now, activas);
 
@@ -478,6 +665,7 @@ public sealed class IrrigationControlService : IIrrigationControlService
 
         await _orderRepository.AddAsync(orden, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         try
         {
@@ -486,7 +674,8 @@ public sealed class IrrigationControlService : IIrrigationControlService
                 sector.CodigoSector,
                 "OPEN",
                 duracion,
-                now), cancellationToken);
+                now,
+                Guid.NewGuid()), cancellationToken);
         }
         catch (Exception exception)
         {
@@ -535,6 +724,7 @@ public sealed class IrrigationControlService : IIrrigationControlService
         CancellationToken cancellationToken,
         bool force = false)
     {
+        var now = UtcNow;
         try
         {
             await _valvePublisher.PublishCloseAsync(new ValveCommandMessage(
@@ -542,37 +732,31 @@ public sealed class IrrigationControlService : IIrrigationControlService
                 sector.CodigoSector,
                 "CLOSE",
                 null,
-                UtcNow), cancellationToken);
+                now,
+                Guid.NewGuid()), cancellationToken);
         }
         catch (Exception exception)
         {
+            // Persistir la intención fallida permite al watchdog reenviar CLOSE
+            // en el siguiente ciclo en vez de perder el apagado para siempre.
+            var config = await _pumpRepository.GetOrCreateAsync(cancellationToken);
+            orden.RegistrarFalloPublicacionCierre(now, config.TimeoutAckSegundos);
+
+            await SafeNotifyPumpAlertAsync(new PumpAlertDto
+            {
+                TipoAlerta = "FALLO_PUBLICACION_MQTT_CIERRE",
+                Motivo = $"No se pudo enviar CLOSE ({exception.Message}). Se reintentará automáticamente.",
+                SectorId = sector.Id,
+                CodigoSector = sector.CodigoSector,
+                FechaUtc = now
+            }, cancellationToken);
+
             _logger.LogError(
                 exception,
                 "No se pudo publicar el comando CLOSE de {CodigoSector} (forzado={Force})",
                 sector.CodigoSector,
                 force);
         }
-    }
-
-    private async Task<SectorRiego?> ResolveSectorAsync(ValveAckMessage ack, CancellationToken cancellationToken)
-    {
-        if (ack.OrdenRiegoId.HasValue)
-        {
-            var orden = await _orderRepository.GetByIdAsync(ack.OrdenRiegoId.Value, cancellationToken);
-            if (orden is null)
-            {
-                return null;
-            }
-
-            return await _sectorRepository.GetByIdAsync(orden.SectorId, cancellationToken);
-        }
-
-        if (string.IsNullOrWhiteSpace(ack.CodigoSector))
-        {
-            return null;
-        }
-
-        return await _sectorRepository.GetByCodigoAsync(ack.CodigoSector, cancellationToken);
     }
 
     private async Task<SectorRiego> GetRequiredSectorAsync(Guid sectorId, CancellationToken cancellationToken)

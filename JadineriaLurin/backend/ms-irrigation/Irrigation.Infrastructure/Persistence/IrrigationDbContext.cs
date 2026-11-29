@@ -131,6 +131,7 @@ public class IrrigationDbContext : DbContext
         sector.Property(entity => entity.FechaInicioRiegoActual).HasColumnName("fecha_inicio_riego_actual");
         sector.Property(entity => entity.FechaFinProgramadaActual).HasColumnName("fecha_fin_programada_actual");
         sector.Property(entity => entity.DuracionSolicitadaActualSegundos).HasColumnName("duracion_solicitada_actual_segundos").IsRequired();
+        sector.Property(entity => entity.FechaUltimaDetencionManualUtc).HasColumnName("fecha_ultima_detencion_manual_utc");
         sector.HasIndex(entity => entity.CodigoSector).HasDatabaseName("ux_sectores_riego_codigo").IsUnique();
         sector.HasIndex(entity => entity.Estado).HasDatabaseName("ix_sectores_riego_estado");
     }
@@ -155,6 +156,9 @@ public class IrrigationDbContext : DbContext
         orden.Property(entity => entity.AckCierreRecibido).HasColumnName("ack_cierre_recibido").IsRequired();
         orden.Property(entity => entity.MotivoCancelacion).HasColumnName("motivo_cancelacion").HasMaxLength(256);
         orden.Property(entity => entity.SolicitudCierreEnviada).HasColumnName("solicitud_cierre_enviada").IsRequired();
+        orden.Property(entity => entity.FechaSolicitudCierre).HasColumnName("fecha_solicitud_cierre");
+        orden.Property(entity => entity.FechaUltimoIntentoCierre).HasColumnName("fecha_ultimo_intento_cierre");
+        orden.Property(entity => entity.IntentosCierre).HasColumnName("intentos_cierre").IsRequired();
         orden.HasIndex(entity => entity.SectorId).HasDatabaseName("ix_ordenes_riego_sector_id");
         orden.HasIndex(entity => entity.EstadoOrden).HasDatabaseName("ix_ordenes_riego_estado");
         orden.HasIndex(entity => entity.FechaSolicitud).HasDatabaseName("ix_ordenes_riego_fecha_solicitud");

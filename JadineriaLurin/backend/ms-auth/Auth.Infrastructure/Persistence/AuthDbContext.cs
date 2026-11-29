@@ -15,10 +15,11 @@ public class AuthDbContext : DbContext, IAuthDbContext
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<Permiso> Permisos => Set<Permiso>();
     public DbSet<UsuarioRol> UsuarioRoles => Set<UsuarioRol>();
+    public DbSet<UsuarioPermiso> UsuarioPermisos => Set<UsuarioPermiso>();
     public DbSet<RolPermiso> RolPermisos => Set<RolPermiso>();
     public DbSet<SesionAuditoria> SesionesAuditoria => Set<SesionAuditoria>();
     public DbSet<LoginHistory> LoginHistories => Set<LoginHistory>();
-    public DbSet<PasswordRecoveryToken> PasswordRecoveryTokens => Set<PasswordRecoveryToken>();
+    public DbSet<TokenRecuperacion> TokensRecuperacion => Set<TokenRecuperacion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

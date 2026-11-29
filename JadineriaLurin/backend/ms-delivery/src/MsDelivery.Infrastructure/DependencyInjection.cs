@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MsDelivery.Application.Abstractions;
+using MsDelivery.Application.Validation;
 using MsDelivery.Domain.Abstractions;
 using MsDelivery.Infrastructure.Clients;
 using MsDelivery.Infrastructure.Pdf;
@@ -22,6 +23,9 @@ public static class DependencyInjection
 
         services.Configure<WhatsAppOptions>(
             configuration.GetSection(WhatsAppOptions.SectionName));
+
+        services.Configure<PodUploadOptions>(
+            configuration.GetSection(PodUploadOptions.SectionName));
 
         services.AddDatabaseFailover(configuration);
 

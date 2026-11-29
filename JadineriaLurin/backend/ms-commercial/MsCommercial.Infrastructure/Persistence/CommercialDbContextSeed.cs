@@ -12,24 +12,41 @@ public static class CommercialDbContextSeed
     private static readonly Guid DemoTurnoId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1");
     private static readonly Guid DemoCajeroId = Guid.Parse("00000000-0000-0000-0000-000000000004");
 
-    /// <summary>Registra las series SUNAT B001 (boleta) y F001 (factura) si no existen.</summary>
+    // IDs canónicos compartidos con ms-delivery: sus órdenes demo apuntan a
+    // estas ventas reales en vez de GUIDs ficticios 33333333-....
+    private static Guid SaleId(int sufijo) =>
+        Guid.Parse($"77777777-7777-7777-7777-77777777{sufijo:0000}");
+
+    /// <summary>
+    /// Seed concurrente entre réplicas: un lock de transacción de PostgreSQL
+    /// serializa la comprobación y las series se insertan con ON CONFLICT DO
+    /// NOTHING. Así varias instancias pueden arrancar a la vez sin duplicados.
+    /// </summary>
     public static async Task SeedAsync(CommercialDbContext dbContext, CancellationToken cancellationToken = default)
     {
-        var series = new[] { TipoComprobanteExtensions.SerieBoleta, TipoComprobanteExtensions.SerieFactura };
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        foreach (var serie in series)
+        try
         {
-            var exists = await dbContext.SerieCorrelativos
-                .AnyAsync(item => item.Serie == serie, cancellationToken);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(724001)", cancellationToken);
 
-            if (exists)
-                continue;
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO commercial.invoice_series (series, last_number)
+                VALUES ('B001', 0), ('F001', 0)
+                ON CONFLICT (series) DO NOTHING
+                """,
+                cancellationToken);
 
-            await dbContext.SerieCorrelativos.AddAsync(SerieCorrelativo.Crear(serie), cancellationToken);
+            await SeedDemoSalesAsync(dbContext, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await SeedDemoSalesAsync(dbContext, cancellationToken);
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     /// <summary>
@@ -64,7 +81,10 @@ public static class CommercialDbContextSeed
                 new DemoItem("S001", "Sustrato Universal 10L", TipoItem.Insumo, 3, 22.00m))
         };
 
-        var codigos = demos.Select(sale => sale.Codigo).ToList();
+        // Ventas de despacho: OD-0001..OD-0023. Los sufijos 3301-3315 y
+        // 0401-0408 coinciden con los IDs que ms-delivery usa en sus órdenes.
+        var codigosDespacho = Enumerable.Range(1, 23).Select(numero => $"OD-{numero:0000}");
+        var codigos = demos.Select(sale => sale.Codigo).Concat(codigosDespacho).ToList();
         var existentes = await dbContext.Ventas
             .Where(sale => codigos.Contains(sale.CodigoVenta))
             .Select(sale => sale.CodigoVenta)
@@ -95,6 +115,44 @@ public static class CommercialDbContextSeed
                 items: items,
                 politicaMayorista: DescuentoMayorista.SinDescuento,
                 fechaVenta: now.AddDays(demo.DiasAtras));
+
+            await dbContext.Ventas.AddAsync(venta, cancellationToken);
+        }
+
+        for (var numero = 1; numero <= 23; numero++)
+        {
+            var codigo = $"OD-{numero:0000}";
+            if (existentes.Contains(codigo))
+            {
+                continue;
+            }
+
+            var sufijo = numero <= 15 ? 3300 + numero : 400 + (numero - 15);
+            var plantilla = demos[(numero - 1) % demos.Length];
+            var items = plantilla.Items.Select(item => new ItemVentaInput(
+                Guid.NewGuid(),
+                item.Sku,
+                item.Nombre,
+                item.Tipo,
+                item.Cantidad,
+                item.Precio)).ToList();
+
+            var venta = Venta.Crear(
+                codigoVenta: codigo,
+                cajaTurnoId: DemoTurnoId,
+                cajeroId: DemoCajeroId,
+                clienteId: null,
+                clienteNombre: $"Cliente {codigo}",
+                clienteTipoDoc: ClienteTipoDoc.DNI,
+                clienteNumeroDoc: (10_000_000 + numero).ToString(),
+                tipoVenta: TipoVenta.Minorista,
+                medioPago: MedioPago.Efectivo,
+                montoRecibido: 1000m,
+                requiereEnvio: true,
+                items: items,
+                politicaMayorista: DescuentoMayorista.SinDescuento,
+                fechaVenta: now.AddDays(-(numero % 6)),
+                id: SaleId(sufijo));
 
             await dbContext.Ventas.AddAsync(venta, cancellationToken);
         }

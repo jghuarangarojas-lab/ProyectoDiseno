@@ -77,7 +77,7 @@ public sealed class MqttTelemetryWorker : BackgroundService
                     await SweepStaleDevicesAsync(stoppingToken);
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -266,15 +266,29 @@ public sealed class MqttTelemetryWorker : BackgroundService
                 return null;
             }
 
+            // Un campo ausente no es 0: 0% de humedad o 0% de batería dispararía
+            // umbrales falsos. El payload debe traer todas las lecturas numéricas.
+            var humedadSuelo = ReadDouble(root, "humedadSuelo", "soilMoisture", "humedad", "humidityPercentage");
+            var temperaturaAire = ReadDouble(root, "temperaturaAire", "temperature", "temperatura", "temperatureCelsius");
+            var humedadAire = ReadDouble(root, "humedadAire", "airHumidity", "humidity");
+            var bateriaPorcentaje = ReadInt(root, "bateriaPorcentaje", "batteryPercentage", "battery", "bateria");
+            var voltajeBateria = ReadDecimal(root, "voltajeBateria", "batteryVoltage", "voltaje");
+
+            if (humedadSuelo is null || temperaturaAire is null || humedadAire is null ||
+                bateriaPorcentaje is null || voltajeBateria is null)
+            {
+                return null;
+            }
+
             return new Esp32TelemetryPayload
             {
                 MacAddress = macAddress.Trim().ToUpperInvariant(),
                 CodigoSector = ReadString(root, "codigoSector", "sector", "sectorCode", "sector_code") ?? string.Empty,
-                HumedadSuelo = ReadDouble(root, "humedadSuelo", "soilMoisture", "humedad", "humidityPercentage") ?? 0d,
-                TemperaturaAire = ReadDouble(root, "temperaturaAire", "temperature", "temperatura", "temperatureCelsius") ?? 0d,
-                HumedadAire = ReadDouble(root, "humedadAire", "airHumidity", "humidity") ?? 0d,
-                BateriaPorcentaje = ReadInt(root, "bateriaPorcentaje", "batteryPercentage", "battery", "bateria") ?? 0,
-                VoltajeBateria = ReadDecimal(root, "voltajeBateria", "batteryVoltage", "voltaje") ?? 0m,
+                HumedadSuelo = humedadSuelo.Value,
+                TemperaturaAire = temperaturaAire.Value,
+                HumedadAire = humedadAire.Value,
+                BateriaPorcentaje = bateriaPorcentaje.Value,
+                VoltajeBateria = voltajeBateria.Value,
                 IpLocal = ReadString(root, "ipLocal", "ip", "ip_local") ?? string.Empty
             };
         }
@@ -416,7 +430,11 @@ public sealed class MqttTelemetryWorker : BackgroundService
             var reason =
                 $"Sin telemetría desde {device.LastSeenAtUtc:u} (silencio mayor a {_options.StaleDeviceSeconds}s)";
 
-            await monitoringService.MarkOfflineAsync(device, reason, cancellationToken);
+            await monitoringService.MarkOfflineAsync(
+                device,
+                reason,
+                TimeSpan.FromSeconds(_options.StaleDeviceSeconds),
+                cancellationToken);
         }
 
         if (staleDevices.Count > 0)

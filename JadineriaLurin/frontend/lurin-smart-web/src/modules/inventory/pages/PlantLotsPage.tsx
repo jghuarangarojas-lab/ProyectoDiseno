@@ -141,7 +141,7 @@ export function PlantLotsPage() {
         expirationAlerts={alerts.expirationAlerts}
         onDismissLowStock={alerts.dismissLowStock}
         onDismissExpiration={alerts.dismissExpiration}
-        onOpenSupplies={() => navigate('/inventory/supplies')}
+        onOpenSupplies={() => navigate('/inventory?categoria=Insumos')}
       />
 
       <div className="space-y-6 px-4 py-6 sm:px-8">

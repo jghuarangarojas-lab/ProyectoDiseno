@@ -9,10 +9,12 @@ import { useIotRealtime, type IotRealtimeStatus } from '../hooks/useIotRealtime'
 import { iotApi, toUserMessage } from '../services/iotApi';
 import type {
   AlertaVivo,
+  DeviceAlert,
   LecturaTelemetricaDto,
   ReglaUmbralSectorDto,
   SectorTelemetrySummaryDto,
   SensorAlertDto,
+  TipoAlertaVivo,
   TriggerEventDto,
 } from '../types/iot.types';
 
@@ -45,12 +47,32 @@ const STATUS_META: Record<
   },
 };
 
+function tipoAlertaServer(issueType: string): TipoAlertaVivo {
+  if (issueType === 'HARDWARE_DISCONNECTED') return 'offline';
+  if (issueType === 'LOW_BATTERY') return 'bateriaBaja';
+  if (issueType === 'IRRIGATION_REQUEST_FAILED') return 'riego';
+  return 'umbral';
+}
+
+function bannerFromServerAlert(alert: DeviceAlert): AlertaVivo {
+  return {
+    id: `server-${alert.id}`,
+    tipo: tipoAlertaServer(alert.issueType),
+    titulo: alert.deviceCode,
+    mensaje: alert.message,
+    timestamp: alert.createdAtUtc,
+    serverAlertId: alert.id,
+  };
+}
+
 export function IoTDashboardPage() {
   const [summaries, setSummaries] = useState<SectorTelemetrySummaryDto[]>([]);
   const [thresholds, setThresholds] = useState<ReglaUmbralSectorDto[]>([]);
   const [history, setHistory] = useState<LecturaTelemetricaDto[]>([]);
   const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<AlertaVivo[]>([]);
+  const [serverAlerts, setServerAlerts] = useState<DeviceAlert[]>([]);
+  const [resolvingAlertId, setResolvingAlertId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const alertSeqRef = useRef(0);
@@ -61,14 +83,17 @@ export function IoTDashboardPage() {
     }
 
     try {
-      const [nextSummaries, nextThresholds, nextHistory] = await Promise.all([
-        iotApi.getLatestBySector(),
-        iotApi.getThresholds(),
-        iotApi.getTelemetryHistory({ limit: 200 }),
-      ]);
+      const [nextSummaries, nextThresholds, nextHistory, nextAlerts] =
+        await Promise.all([
+          iotApi.getLatestBySector(),
+          iotApi.getThresholds(),
+          iotApi.getTelemetryHistory({ limit: 200 }),
+          iotApi.getAlerts({ includeResolved: false }),
+        ]);
       setSummaries(nextSummaries);
       setThresholds(nextThresholds);
       setHistory(nextHistory);
+      setServerAlerts(nextAlerts);
     } catch (error) {
       if (!silent) {
         toast.error(toUserMessage(error));
@@ -118,7 +143,10 @@ export function IoTDashboardPage() {
             humedadSuelo: lectura.humedadSuelo,
             temperaturaAire: lectura.temperaturaAire,
             humedadAire: lectura.humedadAire,
+            bateriaSensores: lectura.nivelBateriaPorcentaje,
             lecturasConsecutivas,
+            estadoConexion:
+              lectura.nivelBateriaPorcentaje <= 20 ? 'BateriaBaja' : 'EnLinea',
           };
         }),
       );
@@ -134,6 +162,14 @@ export function IoTDashboardPage() {
         mensaje: alert.mensaje || alert.tipo,
         timestamp: alert.timestamp,
       });
+
+      setSummaries((previous) =>
+        previous.map((sector) =>
+          sector.codigoSector === alert.codigoSector
+            ? { ...sector, estadoConexion: 'Desconectado' }
+            : sector,
+        ),
+      );
     },
     [pushAlert],
   );
@@ -146,6 +182,14 @@ export function IoTDashboardPage() {
         mensaje: alert.mensaje || 'Batería por debajo del nivel seguro.',
         timestamp: alert.timestamp,
       });
+
+      setSummaries((previous) =>
+        previous.map((sector) =>
+          sector.codigoSector === alert.codigoSector
+            ? { ...sector, estadoConexion: 'BateriaBaja' }
+            : sector,
+        ),
+      );
     },
     [pushAlert],
   );
@@ -162,15 +206,62 @@ export function IoTDashboardPage() {
     [pushAlert],
   );
 
+  const handleAlertRaised = useCallback((alert: DeviceAlert) => {
+    setServerAlerts((previous) =>
+      previous.some((item) => item.id === alert.id)
+        ? previous
+        : [alert, ...previous],
+    );
+  }, []);
+
+  const handleAlertResolved = useCallback((alert: DeviceAlert) => {
+    setServerAlerts((previous) => previous.filter((item) => item.id !== alert.id));
+  }, []);
+
+  // Funcionalidad migrada de la página /iot/mapa que se elimina: marcar la
+  // alerta como resuelta en el servidor, no solo ocultarla del banner.
+  const resolveServerAlert = useCallback(async (alertId: string) => {
+    setResolvingAlertId(alertId);
+
+    try {
+      const resolved = await iotApi.resolveAlert(alertId, {
+        resolutionNote: 'Resuelta desde Monitoreo IoT',
+      });
+
+      setServerAlerts((previous) =>
+        resolved.isResolved
+          ? previous.filter((item) => item.id !== alertId)
+          : previous.map((item) => (item.id === alertId ? resolved : item)),
+      );
+      toast.success('Alerta marcada como resuelta.');
+    } catch (error) {
+      toast.error(toUserMessage(error));
+    } finally {
+      setResolvingAlertId(null);
+    }
+  }, []);
+
+  // El DTO legacy de deviceUpdated no trae codigoSector, así que recargamos el
+  // resumen en silencio para reflejar cambios de conexión al instante.
+  const handleDeviceUpdated = useCallback(() => {
+    void loadData(true);
+  }, [loadData]);
+
   const { status: socketStatus } = useIotRealtime({
     onTelemetryUpdate: handleTelemetryUpdate,
     onSensorOfflineAlert: handleOfflineAlert,
     onLowBatteryAlert: handleLowBatteryAlert,
     onThresholdTriggered: handleThresholdTriggered,
+    onDeviceUpdated: handleDeviceUpdated,
+    onAlertRaised: handleAlertRaised,
+    onAlertResolved: handleAlertResolved,
   });
 
   const dismissAlert = useCallback((id: string) => {
     setAlerts((previous) => previous.filter((alert) => alert.id !== id));
+    setServerAlerts((previous) =>
+      previous.filter((alert) => `server-${alert.id}` !== id),
+    );
   }, []);
 
   const selectedSector = useMemo(
@@ -200,6 +291,10 @@ export function IoTDashboardPage() {
   }, [thresholds, selectedSector]);
 
   const connection = STATUS_META[socketStatus];
+  const visibleAlerts = useMemo(
+    () => [...serverAlerts.map(bannerFromServerAlert), ...alerts],
+    [serverAlerts, alerts],
+  );
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -227,7 +322,8 @@ export function IoTDashboardPage() {
               Configuración
             </Link>
             <Link
-              to="/iot/mapa"
+              to="/irrigation"
+              aria-label="Ir al centro de control"
               className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-slate-600 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50"
             >
               Mapa
@@ -246,7 +342,12 @@ export function IoTDashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8">
-        <AlertBanner alerts={alerts} onDismiss={dismissAlert} />
+        <AlertBanner
+          alerts={visibleAlerts}
+          onDismiss={dismissAlert}
+          onResolve={(alertId) => void resolveServerAlert(alertId)}
+          resolvingId={resolvingAlertId}
+        />
 
         <section>
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -290,7 +391,7 @@ export function IoTDashboardPage() {
             >
               {summaries.map((sector) => (
                 <option key={sector.sectorId} value={sector.sectorId}>
-                  {sector.codigoSector} · {sector.sectorId}
+                  {sector.codigoSector || 'Sector sin código'}
                 </option>
               ))}
             </select>

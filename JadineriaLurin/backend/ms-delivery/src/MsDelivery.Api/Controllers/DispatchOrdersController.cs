@@ -1,7 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
+using MsDelivery.Application.Validation;
 
 namespace MsDelivery.Api.Controllers;
 
@@ -16,13 +19,23 @@ public sealed class DispatchOrdersController : ControllerBase
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
 
-    private readonly IDispatchService _dispatchService;
+    // El límite de petición se coloca por debajo del máximo por defecto de
+    // Kestrel (30.000.000 bytes) para que un archivo de 25 MB llegue al
+    // controlador y sea rechazado con 400 por PodUploadValidator, no con 413.
+    private const long MaxRequestBytes = 28 * 1024 * 1024;
 
-    public DispatchOrdersController(IDispatchService dispatchService)
+    private readonly IDispatchService _dispatchService;
+    private readonly PodUploadOptions _podUploadOptions;
+
+    public DispatchOrdersController(
+        IDispatchService dispatchService,
+        IOptions<PodUploadOptions>? podUploadOptions = null)
     {
         _dispatchService = dispatchService;
+        _podUploadOptions = podUploadOptions?.Value ?? new PodUploadOptions();
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet("pending")]
     [ProducesResponseType<IReadOnlyList<OrdenDespachoDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPendingOrders(
@@ -33,6 +46,7 @@ public sealed class DispatchOrdersController : ControllerBase
         return Ok(ordenes);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost("from-sale")]
     [ProducesResponseType<OrdenDespachoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -45,6 +59,7 @@ public sealed class DispatchOrdersController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, orden);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPatch("{ordenId:guid}/start-transit")]
     [ProducesResponseType<OrdenDespachoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -56,9 +71,10 @@ public sealed class DispatchOrdersController : ControllerBase
         return Ok(orden);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost("{ordenId:guid}/pod")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxFileBytes + 1024 * 1024)]
+    [RequestSizeLimit(MaxRequestBytes)]
     [ProducesResponseType<OrdenDespachoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -71,11 +87,27 @@ public sealed class DispatchOrdersController : ControllerBase
         if (form.FotoEvidencia is null || form.FotoEvidencia.Length == 0)
             return BuildProblem(400, "Evidencia obligatoria", "La fotografía de evidencia es obligatoria.");
 
-        if (form.FotoEvidencia.Length > MaxFileBytes)
-            return BuildProblem(400, "Foto demasiado grande", "La foto de evidencia no puede superar los 10 MB.");
+        if (form.FotoEvidencia.Length > _podUploadOptions.MaxPhotoBytes)
+            return BuildProblem(400, "Foto demasiado grande", $"La foto de evidencia no puede superar {_podUploadOptions.MaxPhotoBytes / (1024 * 1024)} MB.");
+
+        // Validar TODO antes de escribir archivos: evita huérfanos si el POD es rechazado.
+        var coordenadasError = PodUploadValidator.ValidateCoordinates(form.Latitud, form.Longitud, _podUploadOptions);
+        if (coordenadasError is not null)
+            return BuildProblem(400, "Coordenadas GPS inválidas", coordenadasError);
+
+        var geofenceError = PodUploadValidator.ValidateDistrictDistance(
+            form.Latitud, form.Longitud, form.Distrito, _podUploadOptions);
+        if (geofenceError is not null)
+            return BuildProblem(400, "Coordenadas GPS fuera de la zona", geofenceError);
 
         await using var fotoStream = new MemoryStream();
         await form.FotoEvidencia.CopyToAsync(fotoStream, cancellationToken);
+        fotoStream.Position = 0;
+
+        var imagenError = PodUploadValidator.ValidateImage(fotoStream, _podUploadOptions);
+        if (imagenError is not null)
+            return BuildProblem(400, "Evidencia inválida", imagenError);
+
         fotoStream.Position = 0;
 
         var request = new RegisterPodDto
@@ -92,9 +124,10 @@ public sealed class DispatchOrdersController : ControllerBase
         return Ok(orden);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost("{ordenId:guid}/fail")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxFileBytes + 1024 * 1024)]
+    [RequestSizeLimit(MaxRequestBytes)]
     [ProducesResponseType<OrdenDespachoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -116,6 +149,19 @@ public sealed class DispatchOrdersController : ControllerBase
                 {
                     fotoStream = new MemoryStream();
                     await form.FotoIncidencia.CopyToAsync(fotoStream, cancellationToken);
+                    fotoStream.Position = 0;
+
+                    // La extensión declarada no basta: un .exe renombrado .jpg
+                    // también debe rechazarse en la incidencia.
+                    var imagenError = PodUploadValidator.ValidateImage(
+                        fotoStream, _podUploadOptions, "foto de incidencia");
+                    if (imagenError is not null)
+                    {
+                        await fotoStream.DisposeAsync();
+                        fotoStream = null;
+                        return BuildProblem(400, "Evidencia inválida", imagenError);
+                    }
+
                     fotoStream.Position = 0;
                 }
             }
@@ -167,13 +213,15 @@ public sealed class RegisterPodForm
     [Required]
     public IFormFile? FotoEvidencia { get; set; }
 
-    [Required]
-    [Range(-90, 90)]
+    // El rango se valida en PodUploadValidator (Lima/Perú + rechazo de 0,0/NaN)
+    // para poder devolver un 400 con mensaje claro antes de guardar archivos.
     public double Latitud { get; set; }
 
-    [Required]
-    [Range(-180, 180)]
     public double Longitud { get; set; }
+
+    /// <summary>Opcional: si el cliente lo envía, el controlador aplica el geofence antes de escribir.</summary>
+    [MaxLength(80)]
+    public string? Distrito { get; set; }
 
     [MaxLength(500)]
     public string? Observaciones { get; set; }

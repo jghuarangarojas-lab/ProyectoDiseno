@@ -6,6 +6,7 @@ public interface IInventoryService
 {
     Task<IReadOnlyList<ProductDto>> SearchProductsAsync(ProductSearchQuery query, CancellationToken cancellationToken = default);
     Task<ProductDto?> GetProductAsync(Guid productId, CancellationToken cancellationToken = default);
+    Task<ProductDto> CreateProductAsync(CreateProductDto request, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InventoryEntryDto>> RegisterEntryBatchAsync(RegisterEntryBatchRequest request, CancellationToken cancellationToken = default);
     Task<MermaRecordDto> RegisterMermaAsync(RegisterMermaCommand command, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MermaRecordDto>> GetMermasAsync(Guid? productId, string? status, int page, int pageSize, CancellationToken cancellationToken = default);

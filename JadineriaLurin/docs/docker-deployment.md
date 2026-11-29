@@ -24,15 +24,23 @@ del ecosistema. Todos los artefactos viven en la raíz del proyecto (`JadineriaL
                                       │
                      ┌────────────────┴────────────────┐
                      ▼                                 ▼
-              postgres :5432                    mosquitto :1883
-              lurin_smart                       (MQTT interno)
+              postgres :5432           mosquitto :1883
+              lurin_smart              (ESP32 Wi-Fi local)
+                   │
+                   ▼
+              postgres-backup :5432
               lurin_smart_backup
-              (+ db-backup-sync)
+                   ▲
+                   │ db-backup-sync (pg_dump → pg_restore cada 300 s)
 ```
 
 - **Única red:** `lurin_network` (`driver: bridge`, `name: lurin_network`).
-- **Únicos puertos publicados al host:** `frontend` (`3000`) y `api-gateway` (`5000`).
+- **Puertos publicados al host:** `frontend` (`3000`), `api-gateway` (`5000`) y
+  `mosquitto` (`1883`, necesario para ESP32 físicos).
 - El resto de servicios usan exclusivamente `expose:` y resuelven por DNS interno.
+- **Dos motores PostgreSQL independientes** con volúmenes distintos: si cae el
+  contenedor `postgres`, los microservicios pueden conmutar al contenedor
+  `postgres-backup` (no comparten proceso ni almacenamiento).
 
 ## 2. Tabla de servicios
 
@@ -47,12 +55,10 @@ del ecosistema. Todos los artefactos viven en la raíz del proyecto (`JadineriaL
 | `ms-commercial` | 8005 | No | `commercial` | `http://+:8005` |
 | `ms-services` | 8006 | No | `services` | `http://+:8006` |
 | `ms-delivery` | 8007 | No | `delivery` | `http://+:8007` |
-| `mosquitto` | 1883 | No | — | `listener 1883` |
-| `postgres` | 5432 | No | `lurin_smart` + `lurin_smart_backup` | `POSTGRES_PORT=5432` |
-| `db-backup-sync` | — | No | sincroniza primaria → respaldo | sidecar `postgres:16-alpine` |
-
-> `mosquitto` mantiene comentada la línea `# - "1883:1883"` en `docker-compose.yml`
-> para habilitarla solo si se conectan nodos físicos ESP32 desde la red Wi-Fi local.
+| `mosquitto` | 1883 | **1883** | — | `listener 1883` (ESP32 Wi-Fi local) |
+| `postgres` | 5432 | No | `lurin_smart` (primaria) | `POSTGRES_PORT=5432` |
+| `postgres-backup` | 5432 | No | `lurin_smart_backup` (respaldo) | contenedor/volumen independiente |
+| `db-backup-sync` | — | No | primaria → respaldo | sidecar `postgres:16-alpine` |
 
 ## 3. Archivos relevantes
 
@@ -60,7 +66,7 @@ del ecosistema. Todos los artefactos viven en la raíz del proyecto (`JadineriaL
 | :--- | :--- |
 | `docker-compose.yml` | Topología completa, red, `ports`/`expose`, healthchecks, volúmenes. |
 | `.env` / `.env.example` | Credenciales PostgreSQL, JWT compartido y URL del gateway. |
-| `docker/postgres/init-databases.sql` | Crea `lurin_smart`, `lurin_smart_backup` y los 7 esquemas (`auth`, `inventory`, `iot`, `irrigation`, `commercial`, `services`, `delivery`) en ambas. |
+| `docker/postgres/init-databases.sql` | Crea `lurin_smart` y los 7 esquemas (`auth`, `inventory`, `iot`, `irrigation`, `commercial`, `services`, `delivery`) en la primaria. El respaldo se crea en `postgres-backup` y se puebla por `pg_restore`. |
 | `docker/postgres/sync-backup.sh` | Bucle `pg_dump` → `pg_restore` que mantiene actualizado el respaldo (servicio `db-backup-sync`). |
 | `docker/mosquitto/mosquitto.conf` | Listener 1883, anónimo (desarrollo), persistencia. |
 | `backend/*/Dockerfile` | Imágenes .NET 8 con `EXPOSE` 8001–8007 y 5000. |
@@ -147,38 +153,45 @@ aíslan por **esquema**. Cada `DbContext` fija su esquema con
 Cadenas de conexión:
 
 ```
-Primaria : Host=postgres;Port=5432;Database=lurin_smart;...
-Respaldo : Host=postgres;Port=5432;Database=lurin_smart_backup;...
+Primaria : Host=postgres;       Port=5432;Database=lurin_smart;...
+Respaldo : Host=postgres-backup;Port=5432;Database=lurin_smart_backup;...
 ```
 
 Cada servicio configura `DatabaseFailover:PrimaryConnection` y
 `DatabaseFailover:BackupConnection`. El `DatabaseFailoverMonitor` (en
 `LurinSmart.Persistence`) comprueba la primaria cada 15 s: si deja de
-responder y el respaldo sí responde, las nuevas operaciones se dirigen al
+responder y `postgres-backup` sí responde, las nuevas peticiones se dirigen al
 respaldo. **No hay retorno automático** a la primaria para evitar divergencia
 de datos.
 
+Si ambas conexiones fallan (o falla una consulta en vuelo), el middleware
+`UseDatabaseFailover()` traduce `NpgsqlException` a **503** con
+`{"error":"El servicio de datos no está disponible. Reintente la operación.",
+"code":"DATABASE_UNAVAILABLE"}` y sin `Detail`/stack trace. El estado observable
+de cada servicio está en `GET /health/database` (`active: primary|backup`).
+
 El servicio `db-backup-sync` ejecuta `docker/postgres/sync-backup.sh` cada
-`DB_SYNC_INTERVAL_SECONDS` (300 s por defecto): `pg_dump` de `lurin_smart`,
-cierre de conexiones y `pg_restore --clean` sobre `lurin_smart_backup`. Si la
+`DB_SYNC_INTERVAL_SECONDS` (300 s por defecto): `pg_dump` desde `postgres`,
+cierre de conexiones y `pg_restore --clean` sobre `postgres-backup`. Si la
 primaria no responde, el ciclo se omite para conservar el último respaldo
-válido.
+válido. **RPO** = ventana de sincronización; **RTO** ≈
+`HealthCheckIntervalSeconds + ConnectTimeoutSeconds` (≈18 s con los defaults).
 
 ### Promoción manual del respaldo
 
 1. Detener la sincronización: `docker compose stop db-backup-sync`.
-2. Verificar el respaldo:
-   `docker exec postgres psql -U postgres -d lurin_smart_backup -c "\dn"`.
-3. Repuntar la primaria al respaldo en `.env`/`docker-compose.yml`
-   (`Database=lurin_smart_backup` en `DatabaseFailover__PrimaryConnection`) y
-   reiniciar los microservicios, **o** renombrar las bases para promover el
-   respaldo:
-   ```sql
-   ALTER DATABASE lurin_smart RENAME TO lurin_smart_down;
-   ALTER DATABASE lurin_smart_backup RENAME TO lurin_smart;
-   ```
-4. Cuando la instancia original esté recuperada, resincronizarla y volver a
-   habilitar `db-backup-sync`.
+2. Verificar el respaldo en el **otro contenedor**:
+   `docker exec postgres-backup psql -U postgres -d lurin_smart_backup -c "\dn"`.
+3. Confirmar que los servicios ya están en respaldo:
+   `curl http://localhost:5000/api/auth/health/database` → `"active":"backup"`.
+4. Repuntar la primaria al respaldo en `.env`/`docker-compose.yml`
+   (`Host=postgres-backup;Database=lurin_smart_backup` en
+   `DatabaseFailover__PrimaryConnection`) y reiniciar los microservicios. No
+   renombrar bases entre contenedores distintos: son motores independientes.
+5. Cuando `postgres` esté recuperado, resincronizarlo manualmente y volver a
+   habilitar `db-backup-sync`:
+   `docker exec -i postgres psql -U postgres < docker/postgres/init-databases.sql`
+   y `docker compose start db-backup-sync`.
 
 ### Utilidades manuales (host con PostgreSQL instalado)
 
@@ -194,7 +207,7 @@ Clientes HTTP internos:
 | :--- | :--- | :--- |
 | `ms-commercial` | `http://ms-inventory:8002` | reserva / descuento de stock |
 | `ms-commercial` | `http://ms-delivery:8007` | generación de despacho |
-| `ms-iot` | `http://ms-irrigation:8004` | disparo por regla de 3 lecturas |
+| `ms-iot` | `http://ms-irrigation:8004` | disparo por regla de 3 lecturas (suprimido 5 min tras detención manual) |
 | `ms-services` | `http://ms-inventory:8002` | consulta de precios/catálogo |
 | `ms-services` | `http://ms-commercial:8005` | registro de cuotas |
 
@@ -203,10 +216,30 @@ MQTT:
 - `ms-iot` (suscriptor) y `ms-irrigation` (publicador) usan
   `Mqtt__BrokerHost=mosquitto` y `Mqtt__BrokerPort=1883`.
 
-JWT:
+JWT y autorización:
 
-- Todos los microservicios validan el token emitido por `ms-auth` con el mismo
+- Los 7 servicios validan firma, emisor, audiencia y expiración con el mismo
   `Jwt__Issuer`, `Jwt__Audience` y `Jwt__SecretKey` (definidos en `.env`).
+- `Jwt__ExpirationMinutes=15` (tokens de acceso cortos). La revocación **no**
+  depende de la expiración: antes de aceptar el token, cada servicio (salvo
+  ms-auth, que consulta su propia BD) envía `jti` y `sub` a
+  `POST /api/auth/token/introspect` con el header
+  `X-Internal-Service-Token`. Sólo se cachean decisiones **negativas** (10 min)
+  para no retrasar revocaciones nuevas.
+- El mismo `INTERNAL_SERVICE_TOKEN` se envía en el header
+  `X-Internal-Service-Token` en las llamadas service-to-service
+  (ms-commercial → ms-inventory/ms-delivery, ms-iot → ms-irrigation,
+  ms-services → ms-inventory). El middleware
+  `UseInternalServiceAuthentication()` lo traduce a una identidad de servicio
+  con los permisos necesarios, sin requerir un usuario en sesión.
+- Un token expirado/ausente devuelve **401**; uno revocado o de usuario
+  inactivo devuelve **403** (`TOKEN_REVOKED`). Con
+  `PLATFORM_SECURITY_FAIL_CLOSED=true`, si ms-auth no responde se rechaza el
+  token (fail-closed).
+- Las rutas críticas usan policies por permiso (`pos.read/write`,
+  `inventory.read/write`, `iot.read/write`, `irrigation.read/write`,
+  `services.read/write`, `delivery.read/write`, `auth.read/write`); ADMIN las
+  satisface todas.
 
 ## 7. Variables de entorno principales
 
@@ -221,48 +254,65 @@ JWT:
 | `JWT_ISSUER` | `ms-auth` | Emisor del token |
 | `JWT_AUDIENCE` | `jardineria-lurin` | Audiencia del token |
 | `JWT_SECRET_KEY` | *clave de desarrollo* | Firma compartida |
+| `JWT_EXPIRATION_MINUTES` | `60` | Vigencia del token de acceso |
+| `INTERNAL_SERVICE_TOKEN` | *token de desarrollo* | Autoriza introspección entre servicios |
+| `PLATFORM_SECURITY_FAIL_CLOSED` | `true` | Rechazar tokens si ms-auth no responde |
+| `SUNAT_OSE_ENDPOINT` | *(vacío)* | URL del OSE/PSE; vacío = adaptador mock local |
+| `SUNAT_OSE_TOKEN` | *(vacío)* | Credencial del OSE/PSE |
+| `SUNAT_FORCE_CONTINGENCY` | `false` | Fuerza contingencia para demostraciones |
+| `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` | *(vacíos)* | Requeridos para recuperación de contraseña |
+| `FRONTEND_RESET_PASSWORD_URL` | `http://localhost:3000/reset-password` | URL pública del link de reset |
 | `VITE_API_GATEWAY_URL` | `http://localhost:5000` | URL pública del gateway |
 
 ## 8. Verificación rápida
 
 ```powershell
-# Solo deben aparecer 3000 y 5000 como puertos publicados
+# Puertos publicados: 3000 (web), 5000 (gateway) y 1883 (MQTT ESP32)
 docker compose config | Select-String -Pattern 'published|target'
 
 # Contenedores y red
 docker compose ps
 docker network inspect lurin_network
 
-# Salud del gateway
-Invoke-WebRequest http://localhost:5000/health
+# Salud del gateway y del failover
+Invoke-RestMethod http://localhost:5000/health
+Invoke-RestMethod http://localhost:5000/api/auth/health/database
 
-# Resolución DNS interna (desde cualquier contenedor de la red)
-docker exec -it ms-iot sh -c "getent hosts ms-irrigation postgres mosquitto"
+# Resolución DNS interna (incluye el contenedor de respaldo)
+docker exec -it ms-iot sh -c "getent hosts ms-irrigation postgres postgres-backup mosquitto"
 
-# Esquemas y respaldo
+# Esquemas en motores distintos
 docker exec -it postgres psql -U postgres -d lurin_smart -c "\dn"
-docker exec -it postgres psql -U postgres -d lurin_smart_backup -c "\dn"
+docker exec -it postgres-backup psql -U postgres -d lurin_smart_backup -c "\dn"
 docker compose logs -f db-backup-sync
 ```
 
 ## 9. Notas y limitaciones
 
 - `ms-commercial` implementa el POS y la facturación electrónica SUNAT (cajas,
-  ventas, comprobantes en PDF/XML/QR y reintento de envío). La firma digital y
-  el envío a SUNAT se simulan con un CDR configurable
-  (`Sunat:Simulation:*`), apto para demo; para producción debe reemplazarse
-  `ISunatBillingService` por el cliente oficial (SOAP/REST con certificado
-  digital).
+  ventas, comprobantes en PDF/XML/QR y reintento de envío). Con
+  `SUNAT_OSE_ENDPOINT` vacío se usa el adaptador `MockSunatBillingService`
+  (demo, con latencia configurable); con endpoint configurado se usa
+  `SunatBillingService` (HTTP real al OSE/PSE con `SUNAT_OSE_TOKEN`, timeout 4 s
+  y lectura de CDR). Si el OSE falla, el comprobante queda
+  `EnContingencia`, la venta se registra con PDF/QR y `RetrySunatAsync`
+  reenvía **el mismo XML** sin regenerarlo.
 - `ms-commercial` descuenta stock en `ms-inventory` al registrar la venta y
   crea la orden de entrega en `ms-delivery` (`POST /api/delivery/orders/from-sale`)
   cuando la venta requiere envío. Si el stock es insuficiente, `ms-inventory`
   responde `409` y `ms-commercial` lo devuelve como `400`.
 - `Integrations:Inventory:Enabled` está en `false` para `ms-services` porque
   `ms-inventory` aún no expone `/products/{id}/price`.
-- En Docker, `DatabaseFailover:PrimaryConnection` apunta a `lurin_smart` y
-  `BackupConnection` a `lurin_smart_backup`. El respaldo se mantiene con el
-  sidecar `db-backup-sync`; el cambio a la base de respaldo requiere la
-  promoción manual descrita en la sección 6.
+- En Docker, `DatabaseFailover:PrimaryConnection` apunta al contenedor
+  `postgres` (`lurin_smart`) y `BackupConnection` al contenedor
+  `postgres-backup` (`lurin_smart_backup`). El respaldo se mantiene con el
+  sidecar `db-backup-sync`; la conmutación es automática, la promoción
+  definitiva a respaldo es manual (sección 6).
+- Q2 (carga vs. facturación): cada servicio tiene `deploy.resources.limits`
+  propios. El POS/ms-commercial tiene presupuesto mayor (1 CPU / 1 GB) que
+  IoT/riego/delivery (0.5 CPU / 512 MB), de modo que un pico de telemetría o
+  de reportes no desplaza la facturación. PDF sigue generándose en
+  ms-commercial; no existe microservicio de PDF separado.
 - Datos semilla (idempotentes, se aplican al arrancar cada servicio):
   - `auth`: 6 usuarios demo, uno por rol — `admin@JLADMIN` / `Admin123!`,
     `jbotanist@JLBOTANIST` / `Botanico123!`,

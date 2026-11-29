@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Common.Models;
+using Auth.Domain.Entities;
 using Auth.Infrastructure.Services;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -18,11 +19,20 @@ public class JwtProviderTests
             SecretKey = "this_is_a_very_long_secret_key_for_testing_purposes_123456",
             Issuer = "test-issuer",
             Audience = "test-audience",
-            ExpiryMinutes = 60
+            ExpirationMinutes = 60
         });
+        var user = User.Create(
+            "testuser",
+            "hash-de-prueba",
+            "test@example.com",
+            Role.Names.Admin,
+            "Usuario de prueba");
+
         IJwtProvider provider = new JwtProvider(settings);
-        var result = provider.GenerateToken(Guid.NewGuid(), "test@example.com", "User", new List<string> { "Usuario" });
+        var result = provider.GenerateToken(user, new List<string> { "auth.read" });
+
         Assert.False(string.IsNullOrWhiteSpace(result.Token));
         Assert.True(result.ExpiresAtUtc > DateTime.UtcNow);
+        Assert.False(string.IsNullOrWhiteSpace(result.Jti));
     }
 }

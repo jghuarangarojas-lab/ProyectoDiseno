@@ -21,6 +21,9 @@ public class InventoryDbContext : DbContext
     public DbSet<RegistroMerma> RegistrosMerma => Set<RegistroMerma>();
     public DbSet<ProductoInsumo> ProductosInsumo => Set<ProductoInsumo>();
 
+    // Proyección sin clave para el RETURNING de los UPDATE condicionales.
+    public DbSet<StockDeductionUpdate> StockDeductionUpdates => Set<StockDeductionUpdate>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

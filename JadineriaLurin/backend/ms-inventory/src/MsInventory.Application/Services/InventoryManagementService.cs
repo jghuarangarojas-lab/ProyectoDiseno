@@ -20,17 +20,20 @@ public sealed class InventoryManagementService : IInventoryManagementService
     private readonly IFileStorageService _fileStorage;
     private readonly IInventoryAlertNotifier _alertNotifier;
     private readonly IInventoryUnitOfWork _unitOfWork;
+    private readonly IStockDeductionStore _stockDeductionStore;
 
     public InventoryManagementService(
         IInventoryCatalogRepository repository,
         IFileStorageService fileStorage,
         IInventoryAlertNotifier alertNotifier,
-        IInventoryUnitOfWork unitOfWork)
+        IInventoryUnitOfWork unitOfWork,
+        IStockDeductionStore stockDeductionStore)
     {
         _repository = repository;
         _fileStorage = fileStorage;
         _alertNotifier = alertNotifier;
         _unitOfWork = unitOfWork;
+        _stockDeductionStore = stockDeductionStore;
     }
 
     // -----------------------------------------------------------------------
@@ -366,80 +369,38 @@ public sealed class InventoryManagementService : IInventoryManagementService
         if (request.Items is null || request.Items.Count == 0)
             throw new DomainException("La venta debe incluir al menos un item.");
 
-        var resultados = new List<StockBatchItemResultDto>();
-        var alertas = new List<LowStockDetectedEvent>();
-
-        await using var transaction = _unitOfWork;
-        await transaction.BeginAsync(cancellationToken);
-
-        try
+        // La ruta del POS ya no hace read-modify-write con el change tracker:
+        // el store bloquea los lotes (FOR UPDATE) y aplica UPDATE condicionales
+        // FEFO en la misma transacción, con token xmin opcional.
+        var items = new List<StockBatchDeductionItem>();
+        foreach (var item in request.Items)
         {
-            foreach (var item in request.Items)
-            {
-                var tipo = ParseTipoItem(item.TipoItem);
+            var tipo = ParseTipoItem(item.TipoItem);
+            var cantidad = tipo == TipoItemStock.Especie
+                ? RequireWholeQuantity(item.Cantidad, item.ProductoId)
+                : item.Cantidad;
 
-                if (tipo == TipoItemStock.Especie)
-                {
-                    var cantidad = RequireWholeQuantity(item.Cantidad, item.ProductoId);
-                    var lotes = await _repository.GetLotesDisponiblesParaEspecieAsync(item.ProductoId, cancellationToken);
-                    var restante = cantidad;
-
-                    foreach (var lote in lotes)
-                    {
-                        if (restante == 0)
-                            break;
-
-                        var aDescontar = Math.Min(restante, lote.CantidadActual);
-                        lote.DescontarStock(aDescontar);
-                        restante -= aDescontar;
-
-                        resultados.Add(new StockBatchItemResultDto(
-                            item.ProductoId,
-                            TipoItemStock.Especie.ToString(),
-                            aDescontar,
-                            lote.Estado.ToString(),
-                            lote.CodigoLote,
-                            lote.CantidadActual));
-                    }
-
-                    if (restante > 0)
-                        throw new DomainException(
-                            $"Stock insuficiente para la especie '{item.ProductoId}': faltan {restante} unidades (criterio FEFO).");
-                }
-                else
-                {
-                    var producto = await _repository.GetProductoInsumoByIdAsync(item.ProductoId, cancellationToken)
-                        ?? throw new InventoryEntityNotFoundException("el insumo", item.ProductoId);
-
-                    producto.DescontarStock(item.Cantidad);
-
-                    resultados.Add(new StockBatchItemResultDto(
-                        item.ProductoId,
-                        TipoItemStock.Insumo.ToString(),
-                        item.Cantidad,
-                        producto.EstadoParaContrato(),
-                        null,
-                        producto.StockActual));
-
-                    var evento = producto.ConsumirLowStockEvent();
-                    if (evento is not null)
-                        alertas.Add(evento);
-                }
-            }
-
-            await _repository.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
+            items.Add(new StockBatchDeductionItem(item.ProductoId, tipo, cantidad));
         }
 
-        foreach (var alerta in alertas)
+        var resultado = await _stockDeductionStore.DeductBatchAsync(
+            new StockBatchDeductionCommand(request.VentaId, items, request.ConcurrencyToken),
+            cancellationToken);
+
+        foreach (var alerta in resultado.Alertas)
             await _alertNotifier.NotifyLowStockAsync(alerta, cancellationToken);
 
-        return new StockBatchResultDto(request.VentaId, resultados, alertas.Select(MapAlert).ToList());
+        return new StockBatchResultDto(
+            request.VentaId,
+            resultado.Items.Select(linea => new StockBatchItemResultDto(
+                linea.ProductoId,
+                linea.TipoItem,
+                linea.Cantidad,
+                linea.Estado,
+                linea.CodigoLote,
+                linea.StockRestante,
+                linea.ConcurrencyToken)).ToList(),
+            resultado.Alertas.Select(MapAlert).ToList());
     }
 
     public async Task<StockBatchResultDto> ReleaseStockBatchAsync(
@@ -464,9 +425,21 @@ public sealed class InventoryManagementService : IInventoryManagementService
                 if (tipo == TipoItemStock.Especie)
                 {
                     var cantidad = RequireWholeQuantity(item.Cantidad, item.ProductoId);
-                    var lotes = await _repository.GetLotesDisponiblesParaEspecieAsync(item.ProductoId, cancellationToken);
-                    var lote = lotes.FirstOrDefault()
-                        ?? throw new DomainException($"No existe un lote al que reintegrar la especie '{item.ProductoId}'.");
+                    // El POS envía el id del producto legacy; los lotes se indexan por especie.
+                    var especieId = await _repository.GetEspecieIdByProductIdAsync(item.ProductoId, cancellationToken)
+                        ?? throw new DomainException($"El producto '{item.ProductoId}' no tiene una especie asociada.");
+
+                    // Si el POS informa el lote descontado, se reintegra ahí: los
+                    // lotes que se agotaron con la venta vuelven a DisponibleVenta.
+                    var lote = !string.IsNullOrWhiteSpace(item.CodigoLote)
+                        ? await _repository.GetLoteByCodigoParaReintegroAsync(item.CodigoLote, especieId, cancellationToken)
+                        : null;
+
+                    lote ??= (await _repository.GetLotesDisponiblesParaEspecieAsync(especieId, cancellationToken))
+                        .FirstOrDefault();
+
+                    if (lote is null)
+                        throw new DomainException($"No existe un lote al que reintegrar la especie '{item.ProductoId}'.");
 
                     lote.ReintegrarStock(cantidad);
 

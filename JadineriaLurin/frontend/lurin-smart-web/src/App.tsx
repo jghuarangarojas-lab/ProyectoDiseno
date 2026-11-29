@@ -14,15 +14,11 @@ import { DispatchPlannerPage } from './modules/delivery/pages/DispatchPlannerPag
 import { DriverRoutePage } from './modules/delivery/pages/DriverRoutePage';
 import { LogisticsDashboard } from './pages/LogisticsDashboard';
 import { DriverMobileApp } from './pages/DriverMobileApp';
-import IoTMonitoringPage from './pages/IoTMonitoringPage';
 import { IoTDashboardPage } from './modules/iot/pages/IoTDashboardPage';
 import { DevicesConfigPage } from './modules/iot/pages/DevicesConfigPage';
-import IrrigationDashboardPage from './pages/IrrigationDashboardPage';
 import { IrrigationControlPage } from './modules/irrigation/pages/IrrigationControlPage';
 import { IrrigationHistoryPage } from './modules/irrigation/pages/IrrigationHistoryPage';
 import InventoryPage from './pages/InventoryPage';
-import { PlantLotsPage } from './modules/inventory/pages/PlantLotsPage';
-import { SuppliesCatalogPage } from './modules/inventory/pages/SuppliesCatalogPage';
 import { LossesHistoryPage } from './modules/inventory/pages/LossesHistoryPage';
 import { ServicesCatalogPage } from './pages/services/ServicesCatalogPage';
 import { ProjectsListPage } from './pages/services/ProjectsListPage';
@@ -33,7 +29,6 @@ import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { ProfilePage } from './modules/auth/pages/ProfilePage';
 import { UsersManagementPage } from './modules/auth/pages/UsersManagementPage';
-import { RolesPermissionsPage } from './modules/auth/pages/RolesPermissionsPage';
 import { AuditLogsPage } from './modules/auth/pages/AuditLogsPage';
 import './index.css';
 
@@ -120,14 +115,6 @@ function App() {
                 }
               />
               <Route
-                path="/security/roles"
-                element={
-                  <ProtectedRoute roles={rolesForPath('/security/roles')}>
-                    <RolesPermissionsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
                 path="/security/audit"
                 element={
                   <ProtectedRoute roles={rolesForPath('/security/audit')}>
@@ -155,15 +142,7 @@ function App() {
                 path="/inventory"
                 element={
                   <ProtectedRoute roles={rolesForPath('/inventory')}>
-                    <PlantLotsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/inventory/supplies"
-                element={
-                  <ProtectedRoute roles={rolesForPath('/inventory/supplies')}>
-                    <SuppliesCatalogPage />
+                    <InventoryPage />
                   </ProtectedRoute>
                 }
               />
@@ -177,11 +156,7 @@ function App() {
               />
               <Route
                 path="/inventory/catalog"
-                element={
-                  <ProtectedRoute roles={rolesForPath('/inventory/catalog')}>
-                    <InventoryPage />
-                  </ProtectedRoute>
-                }
+                element={<Navigate to="/inventory" replace />}
               />
               <Route
                 path="/iot"
@@ -200,14 +175,6 @@ function App() {
                 }
               />
               <Route
-                path="/iot/mapa"
-                element={
-                  <ProtectedRoute roles={rolesForPath('/iot')}>
-                    <IoTMonitoringPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
                 path="/irrigation"
                 element={
                   <ProtectedRoute roles={rolesForPath('/irrigation')}>
@@ -220,14 +187,6 @@ function App() {
                 element={
                   <ProtectedRoute roles={rolesForPath('/irrigation/historial')}>
                     <IrrigationHistoryPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/irrigation/legacy"
-                element={
-                  <ProtectedRoute roles={rolesForPath('/irrigation/legacy')}>
-                    <IrrigationDashboardPage />
                   </ProtectedRoute>
                 }
               />

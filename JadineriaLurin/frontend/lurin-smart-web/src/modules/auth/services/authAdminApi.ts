@@ -3,12 +3,15 @@ import { AUTH_API_BASE_URL } from '../../../config/api';
 import { createHttpClient } from '../../../lib/httpClient';
 import type {
   CreateUsuarioPayload,
+  Permiso,
   RolDetail,
   SesionAuditoria,
   UpdateRolePermissionsPayload,
   UpdateUsuarioPayload,
   UpdateUserStatusPayload,
+  UpdateUsuarioPermisosPayload,
   UserLookup,
+  UsuarioPermisosDetalle,
   UsuarioSummary,
 } from '../types/authAdmin.types';
 
@@ -93,8 +96,34 @@ export const authAdminApi = {
       .then(() => undefined);
   },
 
+  deleteUser(id: string): Promise<void> {
+    return client.delete(`/api/auth/users/${encodeURIComponent(id)}`).then(() => undefined);
+  },
+
+  sendPasswordRecovery(id: string): Promise<void> {
+    return client
+      .post(`/api/auth/users/${encodeURIComponent(id)}/recover-password`)
+      .then(() => undefined);
+  },
+
+  getUserPermissions(id: string): Promise<UsuarioPermisosDetalle> {
+    return client
+      .get<UsuarioPermisosDetalle>(`/api/auth/users/${encodeURIComponent(id)}/permissions`)
+      .then((r) => r.data);
+  },
+
+  updateUserPermissions(id: string, payload: UpdateUsuarioPermisosPayload): Promise<void> {
+    return client
+      .put(`/api/auth/users/${encodeURIComponent(id)}/permissions`, payload)
+      .then(() => undefined);
+  },
+
   getRoles(): Promise<RolDetail[]> {
     return client.get<RolDetail[]>('/api/auth/roles').then((r) => r.data);
+  },
+
+  getPermissionsCatalog(): Promise<Permiso[]> {
+    return client.get<Permiso[]>('/api/auth/roles/permissions-catalog').then((r) => r.data);
   },
 
   updateRolePermissions(id: string, payload: UpdateRolePermissionsPayload): Promise<void> {

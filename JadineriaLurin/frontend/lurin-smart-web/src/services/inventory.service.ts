@@ -2,6 +2,7 @@ import type { AxiosError } from 'axios';
 import { INVENTORY_API_BASE_URL, INVENTORY_API_PREFIX } from '../config/api';
 import { createHttpClient } from '../lib/httpClient';
 import type {
+  CreateProductPayload,
   InventoryEntry,
   MermaRecord,
   Product,
@@ -92,6 +93,12 @@ export const inventoryService = {
   getProduct(productId: string): Promise<Product> {
     return client
       .get<Product>(`/products/${encodeURIComponent(productId)}`)
+      .then((response) => response.data);
+  },
+
+  createProduct(payload: CreateProductPayload): Promise<Product> {
+    return client
+      .post<Product>('/products', payload)
       .then((response) => response.data);
   },
 

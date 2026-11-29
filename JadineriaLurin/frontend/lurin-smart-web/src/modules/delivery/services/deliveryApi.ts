@@ -40,6 +40,28 @@ const client = createHttpClient({
   timeout: 30000,
 });
 
+/**
+ * Las constancias se guardan como URL relativa al gateway
+ * (`/api/delivery/files/...`). Resolverla contra el origen del SPA hace que
+ * nginx/Vite devuelva `index.html` y React Router redirija al POS. Las filas
+ * sembradas además usan el prefijo antiguo `/files/...`.
+ */
+export function resolveDeliveryFileUrl(urlArchivo: string): string {
+  if (/^https?:\/\//i.test(urlArchivo)) return urlArchivo;
+
+  const ruta = urlArchivo.startsWith('/files/')
+    ? `${DELIVERY_API_PREFIX}${urlArchivo}`
+    : urlArchivo.startsWith('/')
+      ? urlArchivo
+      : `/${urlArchivo}`;
+
+  try {
+    return new URL(ruta, new URL(DELIVERY_API_BASE_URL).origin).toString();
+  } catch {
+    return urlArchivo;
+  }
+}
+
 client.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ErrorPayload>) => {

@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { ModalShell } from '../../../components/irrigation/ModalShell';
+import { irrigationApi } from '../../irrigation/services/irrigationApi';
+import type { SectorRiegoDto } from '../../irrigation/types/irrigation.types';
 import { iotApi, toUserMessage } from '../services/iotApi';
 import type {
   CrearDispositivoRequest,
@@ -25,8 +27,6 @@ const EMPTY_FORM: CrearDispositivoRequest = {
 };
 
 const MAC_PATTERN = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
-const GUID_PATTERN =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const IP_PATTERN =
   /^((25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)$/;
 
@@ -43,14 +43,9 @@ function validate(form: CrearDispositivoRequest): FormErrors {
     errors.codigoNodo = 'El código de nodo es obligatorio.';
   }
 
-  if (!form.sectorId.trim()) {
-    errors.sectorId = 'El identificador de sector es obligatorio.';
-  } else if (!GUID_PATTERN.test(form.sectorId.trim())) {
-    errors.sectorId = 'El sector debe identificarse con un GUID válido.';
-  }
-
-  if (!form.codigoSector.trim()) {
-    errors.codigoSector = 'El código de sector es obligatorio.';
+  // El usuario elige un sector por su código legible; el GUID viaja oculto.
+  if (!form.sectorId.trim() || !form.codigoSector.trim()) {
+    errors.sectorId = 'Selecciona un sector de la lista.';
   }
 
   if (!form.ipLocal.trim()) {
@@ -112,6 +107,24 @@ export function DeviceFormModal({
   const [form, setForm] = useState<CrearDispositivoRequest>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [sectors, setSectors] = useState<SectorRiegoDto[]>([]);
+  const [loadingSectors, setLoadingSectors] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    setLoadingSectors(true);
+    irrigationApi
+      .getSectors()
+      .then(setSectors)
+      .catch((error: unknown) => {
+        setSectors([]);
+        toast.error(toUserMessage(error));
+      })
+      .finally(() => setLoadingSectors(false));
+  }, [isOpen]);
 
   if (!isOpen) {
     return null;
@@ -120,6 +133,16 @@ export function DeviceFormModal({
   const setField = (field: FormField, value: string) => {
     setForm((previous) => ({ ...previous, [field]: value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
+  };
+
+  const handleSectorChange = (sectorId: string) => {
+    const selected = sectors.find((sector) => sector.id === sectorId);
+    setForm((previous) => ({
+      ...previous,
+      sectorId: selected?.id ?? '',
+      codigoSector: selected?.codigoSector ?? '',
+    }));
+    setErrors((previous) => ({ ...previous, sectorId: undefined }));
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -136,8 +159,8 @@ export function DeviceFormModal({
       const device = await iotApi.createDevice({
         macAddress: form.macAddress.trim(),
         codigoNodo: form.codigoNodo.trim(),
-        sectorId: form.sectorId.trim(),
-        codigoSector: form.codigoSector.trim(),
+        sectorId: form.sectorId,
+        codigoSector: form.codigoSector,
         ipLocal: form.ipLocal.trim(),
       });
       toast.success(`ESP32 ${device.codigoNodo} vinculado correctamente.`);
@@ -180,20 +203,40 @@ export function DeviceFormModal({
             error={errors.codigoNodo}
             placeholder="NODO-01"
           />
-          <Field
-            label="ID de sector"
-            value={form.sectorId}
-            onChange={(value) => setField('sectorId', value)}
-            error={errors.sectorId}
-            placeholder="sector-a1"
-          />
-          <Field
-            label="Código de sector"
-            value={form.codigoSector}
-            onChange={(value) => setField('codigoSector', value)}
-            error={errors.codigoSector}
-            placeholder="A1"
-          />
+          <label className="block sm:col-span-2">
+            <span className="text-xs font-bold text-slate-600">Sector</span>
+            <select
+              value={form.sectorId}
+              onChange={(event) => handleSectorChange(event.target.value)}
+              className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-indigo-200 ${
+                errors.sectorId
+                  ? 'border-red-400 focus:border-red-500'
+                  : 'border-slate-300 bg-white focus:border-indigo-500'
+              }`}
+            >
+              <option value="">
+                {loadingSectors ? 'Cargando sectores…' : 'Selecciona un sector'}
+              </option>
+              {sectors.map((sector) => (
+                <option key={sector.id} value={sector.id}>
+                  {sector.codigoSector}
+                  {sector.nombreSector ? ` · ${sector.nombreSector}` : ''}
+                </option>
+              ))}
+            </select>
+            {errors.sectorId ? (
+              <span className="mt-1 block text-[11px] font-semibold text-red-600">
+                {errors.sectorId}
+              </span>
+            ) : (
+              <span className="mt-1 block text-[11px] text-slate-400">
+                Elige el sector por su código; el identificador técnico se completa solo.
+                {sectors.length === 0 && !loadingSectors
+                  ? ' Si no aparece, crea el sector en la página de Riego.'
+                  : ''}
+              </span>
+            )}
+          </label>
           <div className="sm:col-span-2">
             <Field
               label="IP local"
@@ -205,20 +248,20 @@ export function DeviceFormModal({
           </div>
         </div>
 
-        <footer className="flex items-center justify-end gap-2 border-t border-slate-200 px-6 py-4">
+        <footer className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+            className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
           >
             Cancelar
           </button>
           <button
             type="submit"
-            disabled={isSaving}
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={isSaving || loadingSectors}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {isSaving ? 'Vinculando…' : 'Vincular dispositivo'}
+            {isSaving ? 'Vinculando…' : 'Vincular ESP32'}
           </button>
         </footer>
       </form>

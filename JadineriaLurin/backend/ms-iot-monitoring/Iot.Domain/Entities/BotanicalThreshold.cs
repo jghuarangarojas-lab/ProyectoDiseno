@@ -45,9 +45,10 @@ public class BotanicalThreshold
             maxTemperatureCelsius,
             autoIrrigationSeconds);
 
+        // No asignar Id: EF lo genera en el INSERT. Si se asigna aquí, EF
+        // considera la entidad como modificada y lanza DbUpdateConcurrencyException.
         return new BotanicalThreshold
         {
-            Id = Guid.NewGuid(),
             DeviceCode = deviceCode.Trim(),
             MinHumidityPercentage = minHumidityPercentage,
             MaxHumidityPercentage = maxHumidityPercentage,

@@ -14,18 +14,25 @@ public sealed class InventoryService : IInventoryService
     private const string EvidenceFolder = "evidence";
     private const int MaxPageSize = 100;
 
+    private static readonly HashSet<string> AllowedProductCategories = new(
+        new[] { "Plantas", "Insumos", "Macetas", "Herramientas", "Riego" },
+        StringComparer.OrdinalIgnoreCase);
+
     private readonly IInventoryRepository _repository;
     private readonly IFileStorageService _fileStorage;
     private readonly ILowStockNotifier _lowStockNotifier;
+    private readonly IStockDeductionStore _stockDeductionStore;
 
     public InventoryService(
         IInventoryRepository repository,
         IFileStorageService fileStorage,
-        ILowStockNotifier lowStockNotifier)
+        ILowStockNotifier lowStockNotifier,
+        IStockDeductionStore stockDeductionStore)
     {
         _repository = repository;
         _fileStorage = fileStorage;
         _lowStockNotifier = lowStockNotifier;
+        _stockDeductionStore = stockDeductionStore;
     }
 
     public async Task<IReadOnlyList<ProductDto>> SearchProductsAsync(
@@ -52,6 +59,70 @@ public sealed class InventoryService : IInventoryService
     {
         var product = await _repository.GetByIdAsync(productId, cancellationToken);
         return product is null ? null : MapToDto(product);
+    }
+
+    public async Task<ProductDto> CreateProductAsync(
+        CreateProductDto request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var sku = request.Sku?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (sku.Length is < 1 or > 50 ||
+            !sku.All(character => char.IsUpper(character) || char.IsDigit(character) || character == '-') ||
+            !char.IsLetterOrDigit(sku[0]))
+        {
+            throw new DomainException("El SKU solo puede contener letras, números y guiones (máximo 50 caracteres).");
+        }
+
+        var category = request.Category?.Trim() ?? string.Empty;
+        if (!AllowedProductCategories.Contains(category))
+        {
+            throw new DomainException("La categoría debe ser Plantas, Insumos, Macetas, Herramientas o Riego.");
+        }
+
+        var commonName = request.CommonName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(commonName) || commonName.Length > 200)
+        {
+            throw new DomainException("El nombre del producto es obligatorio (máximo 200 caracteres).");
+        }
+
+        if (request.StockAvailable < 0 || request.StockMinimum < 0)
+        {
+            throw new DomainException("El stock y el mínimo no pueden ser negativos.");
+        }
+
+        var imageUrl = Normalize(request.ImageUrl);
+        if (imageUrl is not null &&
+            (!imageUrl.StartsWith("/images/productos/", StringComparison.OrdinalIgnoreCase) ||
+             imageUrl.Contains("..", StringComparison.Ordinal)))
+        {
+            throw new DomainException("Selecciona una imagen de la carpeta /images/productos/.");
+        }
+
+        if (await _repository.GetBySkuAsync(sku, cancellationToken) is not null)
+        {
+            throw new DomainException($"Ya existe un producto con el SKU '{sku}'.");
+        }
+
+        var now = DateTime.UtcNow;
+        var product = new ProductPlant
+        {
+            Id = Guid.NewGuid(),
+            Sku = sku,
+            CommonName = commonName,
+            Category = category,
+            ImageUrl = imageUrl,
+            StockAvailable = request.StockAvailable,
+            StockMinimum = request.StockMinimum,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        await _repository.AddProductAsync(product, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        return MapToDto(product);
     }
 
     public async Task<IReadOnlyList<InventoryEntryDto>> RegisterEntryBatchAsync(
@@ -212,21 +283,41 @@ public sealed class InventoryService : IInventoryService
         DeductStockRequest request,
         CancellationToken cancellationToken = default)
     {
-        var product = await _repository.GetByIdAsync(request.ProductId, cancellationToken)
-            ?? throw new ProductNotFoundException(request.ProductId);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Quantity <= 0)
+            throw new DomainException("La cantidad a descontar debe ser mayor a cero.");
 
-        product.DeductStock(request.Quantity);
-        await _repository.SaveChangesAsync(cancellationToken);
+        // La condición stock_available >= @quantity (y el token xmin opcional)
+        // se evalúa dentro del UPDATE. No hay read-modify-write: dos ventas
+        // simultáneas sobre la última unidad no pueden ambas descontar.
+        var result = await _stockDeductionStore.DeductAsync(
+            new StockDeductionCommand(
+                request.ProductId,
+                request.Quantity,
+                request.Reason,
+                request.ConcurrencyToken),
+            cancellationToken);
+
+        var product = new ProductPlant
+        {
+            Id = result.ProductId,
+            Sku = result.Sku,
+            CommonName = result.CommonName,
+            Category = result.Category,
+            StockAvailable = result.StockAvailable,
+            StockMinimum = result.StockMinimum
+        };
 
         var alertTriggered = await RaiseLowStockEventIfBelowMinimumAsync(product, cancellationToken);
 
         return new DeductStockResultDto(
-            product.Id,
-            product.Sku,
-            product.CommonName,
-            product.StockAvailable,
-            product.StockMinimum,
-            alertTriggered);
+            result.ProductId,
+            result.Sku,
+            result.CommonName,
+            result.StockAvailable,
+            result.StockMinimum,
+            alertTriggered,
+            result.ConcurrencyToken);
     }
 
     public async Task<MermaRecordDto> ReviewMermaAsync(

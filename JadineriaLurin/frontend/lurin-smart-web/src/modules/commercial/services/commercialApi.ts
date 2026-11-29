@@ -4,7 +4,9 @@ import { createHttpClient } from '../../../lib/httpClient';
 import type {
   CajaTurno,
   CatalogResponse,
+  EstadoCaja,
   CreateVentaPosPayload,
+  PendingDelivery,
   SalesQuery,
   VentaDetail,
   VentaSummary,
@@ -73,11 +75,23 @@ const saveBlob = (blob: Blob, fileName: string): void => {
   URL.revokeObjectURL(url);
 };
 
+/** El backend serializa los enums en MAYÚSCULAS; el POS trabaja en Title Case. */
+const normalizeEstadoCaja = (estado: string): EstadoCaja => {
+  if (estado === 'ABIERTA') return 'Abierta';
+  if (estado === 'CERRADA') return 'Cerrada';
+  return estado as EstadoCaja;
+};
+
+const normalizeCaja = (caja: CajaTurno): CajaTurno => ({
+  ...caja,
+  estado: normalizeEstadoCaja(caja.estado),
+});
+
 export const commercialApi = {
   async getCurrentCashRegister(): Promise<CajaTurno | null> {
     try {
       const response = await client.get<CajaTurno>('/cash-registers/current');
-      return response.data;
+      return normalizeCaja(response.data);
     } catch (error) {
       if (error instanceof CommercialApiError && error.status === 404) {
         return null;
@@ -89,13 +103,13 @@ export const commercialApi = {
   openCashRegister(montoInicial: number): Promise<CajaTurno> {
     return client
       .post<CajaTurno>('/cash-registers/open', { montoInicial })
-      .then((response) => response.data);
+      .then((response) => normalizeCaja(response.data));
   },
 
   closeCashRegister(cajaId: string, montoFinalReal: number): Promise<CajaTurno> {
     return client
       .post<CajaTurno>(`/cash-registers/${cajaId}/close`, { montoFinalReal })
-      .then((response) => response.data);
+      .then((response) => normalizeCaja(response.data));
   },
 
   getCatalog(search?: string, category?: string): Promise<CatalogResponse> {
@@ -109,9 +123,23 @@ export const commercialApi = {
       .then((response) => response.data);
   },
 
-  createSale(payload: CreateVentaPosPayload): Promise<VentaDetail> {
+  createSale(payload: CreateVentaPosPayload, idempotencyKey?: string): Promise<VentaDetail> {
     return client
-      .post<VentaDetail>('/sales', payload)
+      .post<VentaDetail>('/sales', payload, {
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      })
+      .then((response) => response.data);
+  },
+
+  getPendingDeliveries(): Promise<PendingDelivery[]> {
+    return client
+      .get<PendingDelivery[]>('/sales/pending-delivery')
+      .then((response) => response.data);
+  },
+
+  retryDelivery(ventaId: string): Promise<VentaDetail> {
+    return client
+      .post<VentaDetail>(`/sales/${ventaId}/retry-delivery`)
       .then((response) => response.data);
   },
 

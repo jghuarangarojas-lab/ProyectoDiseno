@@ -89,6 +89,18 @@ public class ChangePasswordDto
     public string NewPassword { get; set; } = string.Empty;
 }
 
+public class UpdateOwnProfileDto
+{
+    [Required]
+    public string NombreCompleto { get; set; } = string.Empty;
+
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    public string? Telefono { get; set; }
+}
+
 public class PermisoDto
 {
     public Guid Id { get; set; }
@@ -124,4 +136,32 @@ public class SesionAuditoriaDto
     public bool Exitoso { get; set; }
     public string? MotivoFallo { get; set; }
     public bool Revocado { get; set; }
+}
+
+public class UsuarioPermisoItemDto
+{
+    public Guid PermisoId { get; set; }
+    public string Tipo { get; set; } = "Grant";
+}
+
+public class UpdateUsuarioPermisosDto
+{
+    public List<UsuarioPermisoItemDto> Items { get; set; } = new();
+}
+
+public class UsuarioPermisoDetalleDto
+{
+    public Guid PermisoId { get; set; }
+    public string CodigoPermiso { get; set; } = string.Empty;
+    public string Modulo { get; set; } = string.Empty;
+    public string Tipo { get; set; } = string.Empty;
+}
+
+public class UsuarioPermisosDto
+{
+    public Guid UsuarioId { get; set; }
+    public List<string> Roles { get; set; } = new();
+    public List<PermisoDto> PermisosRol { get; set; } = new();
+    public List<UsuarioPermisoDetalleDto> Ajustes { get; set; } = new();
+    public List<string> PermisosEfectivos { get; set; } = new();
 }

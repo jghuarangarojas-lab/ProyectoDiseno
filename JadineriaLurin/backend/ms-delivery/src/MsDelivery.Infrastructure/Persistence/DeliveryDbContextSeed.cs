@@ -160,10 +160,21 @@ public static class DeliveryDbContextSeed
         };
 
         var ids = demoOrders.Select(order => order.Id).ToList();
-        var existingIds = await dbContext.DeliveryOrders
+        var existingOrders = await dbContext.DeliveryOrders
             .Where(order => ids.Contains(order.Id))
-            .Select(order => order.Id)
             .ToListAsync(cancellationToken);
+        var existingIds = existingOrders.Select(order => order.Id).ToList();
+
+        // Siembra anterior: corregir las órdenes demo que apuntaban a sale_id
+        // ficticios 33333333-... para que usen las ventas reales OD-0001....
+        foreach (var demo in demoOrders)
+        {
+            var actual = existingOrders.FirstOrDefault(order => order.Id == demo.Id);
+            if (actual is not null)
+            {
+                actual.SaleId = demo.SaleId;
+            }
+        }
 
         dbContext.DeliveryOrders.AddRange(demoOrders.Where(order => !existingIds.Contains(order.Id)));
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -260,16 +271,26 @@ public static class DeliveryDbContextSeed
 
         var ordenes = new[] { ordenUno, ordenDos, ordenTres, ordenCuatro, ordenCinco, ordenSeis, ordenSiete, ordenOcho };
         var ordenIds = ordenes.Select(orden => orden.Id).ToList();
-        var existingOrdenIds = await dbContext.OrdenesDespacho
+        var existingOrdenes = await dbContext.OrdenesDespacho
             .Where(orden => ordenIds.Contains(orden.Id))
-            .Select(orden => orden.Id)
             .ToListAsync(cancellationToken);
+        var existingOrdenIds = existingOrdenes.Select(orden => orden.Id).ToList();
+
+        foreach (var demo in ordenes)
+        {
+            var actual = existingOrdenes.FirstOrDefault(orden => orden.Id == demo.Id);
+            if (actual is not null)
+            {
+                actual.VentaId = demo.VentaId;
+            }
+        }
+
         dbContext.OrdenesDespacho.AddRange(ordenes.Where(orden => !existingOrdenIds.Contains(orden.Id)));
 
         var pruebas = new[]
         {
-            PruebaEntrega.Crear(ordenUno.Id, "aGVsbG8=", $"/files/delivery/proofs/{ordenUno.Id}.jpg", -12.2815, -76.7902, now.AddHours(-6), $"/files/delivery/constancies/{ordenUno.Id}.pdf", "Entregado al cliente."),
-            PruebaEntrega.Crear(ordenDos.Id, "aGVsbG8=", $"/files/delivery/proofs/{ordenDos.Id}.jpg", -12.2834, -76.7881, now.AddHours(-4), $"/files/delivery/constancies/{ordenDos.Id}.pdf", null)
+            PruebaEntrega.Crear(ordenUno.Id, "aGVsbG8=", $"/api/delivery/files/deliveries/pod/photos/{ordenUno.Id}.jpg", -12.2815, -76.7902, now.AddHours(-6), $"/api/delivery/files/deliveries/pod/constancias/POD-{ordenUno.Id:N}.pdf", "Entregado al cliente."),
+            PruebaEntrega.Crear(ordenDos.Id, "aGVsbG8=", $"/api/delivery/files/deliveries/pod/photos/{ordenDos.Id}.jpg", -12.2834, -76.7881, now.AddHours(-4), $"/api/delivery/files/deliveries/pod/constancias/POD-{ordenDos.Id:N}.pdf", null)
         };
         var pruebaOrdenIds = pruebas.Select(prueba => prueba.OrdenDespachoId).ToList();
         var existingPruebaOrdenIds = await dbContext.PruebasEntrega
@@ -286,7 +307,7 @@ public static class DeliveryDbContextSeed
         new()
         {
             Id = Guid.Parse($"66666666-6666-6666-6666-66666666{sufijo:0000}"),
-            VentaId = Guid.Parse($"33333333-3333-3333-3333-33333333{ventaSufijo:0000}"),
+            VentaId = Sale(ventaSufijo),
             ClienteNombre = cliente,
             ClienteTelefono = $"+51990{sufijo:00000}",
             DireccionEntrega = $"Av. Los Jardines {sufijo}, {distrito}",
@@ -313,6 +334,7 @@ public static class DeliveryDbContextSeed
     private static Guid Id(int sufijo) =>
         Guid.Parse($"22222222-2222-2222-2222-22222222{sufijo:0000}");
 
+    // ID real de commercial.sales (OD-0001..OD-0023), no GUID ficticio.
     private static Guid Sale(int sufijo) =>
-        Guid.Parse($"33333333-3333-3333-3333-33333333{sufijo:0000}");
+        Guid.Parse($"77777777-7777-7777-7777-77777777{sufijo:0000}");
 }

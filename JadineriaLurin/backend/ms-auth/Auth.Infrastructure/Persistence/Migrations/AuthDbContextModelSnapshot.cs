@@ -72,60 +72,6 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("login_histories", "auth");
                 });
 
-            modelBuilder.Entity("Auth.Domain.Entities.PasswordRecoveryToken", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at_utc");
-
-                    b.Property<DateTime>("ExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at_utc");
-
-                    b.Property<bool>("IsUsed")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("is_used");
-
-                    b.Property<Guid>("PublicId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("public_id");
-
-                    b.Property<string>("Token")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("token");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_password_recovery_tokens");
-
-                    b.HasIndex("PublicId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_password_recovery_tokens_public_id");
-
-                    b.HasIndex("Token")
-                        .IsUnique()
-                        .HasDatabaseName("ix_password_recovery_tokens_token");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_password_recovery_tokens_user_id");
-
-                    b.ToTable("password_recovery_tokens", "auth");
-                });
-
             modelBuilder.Entity("Auth.Domain.Entities.Permiso", b =>
                 {
                     b.Property<int>("Id")
@@ -363,6 +309,65 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("sesiones_auditoria", "auth");
                 });
 
+            modelBuilder.Entity("Auth.Domain.Entities.TokenRecuperacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime>("FechaExpiracion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_expiracion");
+
+                    b.Property<string>("IpSolicitud")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip_solicitud");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<bool>("Usado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("usado");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tokens_recuperacion");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tokens_recuperacion_public_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tokens_recuperacion_token_hash");
+
+                    b.HasIndex("UsuarioId")
+                        .HasDatabaseName("ix_tokens_recuperacion_usuario_id");
+
+                    b.ToTable("tokens_recuperacion", "auth");
+                });
+
             modelBuilder.Entity("Auth.Domain.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -456,6 +461,54 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("users", "auth");
                 });
 
+            modelBuilder.Entity("Auth.Domain.Entities.UsuarioPermiso", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int>("PermisoId")
+                        .HasColumnType("integer")
+                        .HasColumnName("permiso_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("tipo");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_usuario_permisos");
+
+                    b.HasIndex("PermisoId")
+                        .HasDatabaseName("ix_usuario_permisos_permiso_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_usuario_permisos_public_id");
+
+                    b.HasIndex("UsuarioId", "PermisoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_usuario_permisos_usuario_id_permiso_id");
+
+                    b.ToTable("usuario_permisos", "auth");
+                });
+
             modelBuilder.Entity("Auth.Domain.Entities.UsuarioRol", b =>
                 {
                     b.Property<int>("Id")
@@ -510,18 +563,6 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Auth.Domain.Entities.PasswordRecoveryToken", b =>
-                {
-                    b.HasOne("Auth.Domain.Entities.User", "User")
-                        .WithMany("PasswordRecoveryTokens")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_password_recovery_tokens_users_user_id");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("Auth.Domain.Entities.RolPermiso", b =>
                 {
                     b.HasOne("Auth.Domain.Entities.Permiso", "Permiso")
@@ -554,6 +595,18 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("Auth.Domain.Entities.TokenRecuperacion", b =>
+                {
+                    b.HasOne("Auth.Domain.Entities.User", "Usuario")
+                        .WithMany("TokensRecuperacion")
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tokens_recuperacion_users_usuario_id");
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("Auth.Domain.Entities.User", b =>
                 {
                     b.HasOne("Auth.Domain.Entities.Role", "Role")
@@ -564,6 +617,27 @@ namespace Auth.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_users_roles_role_id");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Auth.Domain.Entities.UsuarioPermiso", b =>
+                {
+                    b.HasOne("Auth.Domain.Entities.Permiso", "Permiso")
+                        .WithMany()
+                        .HasForeignKey("PermisoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_usuario_permisos_permisos_permiso_id");
+
+                    b.HasOne("Auth.Domain.Entities.User", "Usuario")
+                        .WithMany("UsuarioPermisos")
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_usuario_permisos_users_usuario_id");
+
+                    b.Navigation("Permiso");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Auth.Domain.Entities.UsuarioRol", b =>
@@ -605,9 +679,11 @@ namespace Auth.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("LoginHistories");
 
-                    b.Navigation("PasswordRecoveryTokens");
-
                     b.Navigation("SesionesAuditoria");
+
+                    b.Navigation("TokensRecuperacion");
+
+                    b.Navigation("UsuarioPermisos");
 
                     b.Navigation("UsuarioRoles");
                 });

@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MsDelivery.Application.Abstractions;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
+using MsDelivery.Application.Validation;
 using MsDelivery.Domain.Abstractions;
 using MsDelivery.Domain.Entities;
 using MsDelivery.Domain.Enums;
@@ -19,7 +21,6 @@ public sealed class DispatchService : IDispatchService
     private const string FotoFolder = "deliveries/pod/photos";
     private const string ConstanciaFolder = "deliveries/pod/constancias";
     private const string IncidenciaFolder = "deliveries/pod/incidencias";
-    private const long MaxFileBytes = 10 * 1024 * 1024;
 
     private readonly IDeliveryRepository _repository;
     private readonly IFileStorageService _fileStorage;
@@ -27,6 +28,7 @@ public sealed class DispatchService : IDispatchService
     private readonly IWhatsAppNotificationService _notifications;
     private readonly ICommercialClient _commercialClient;
     private readonly ILogger<DispatchService> _logger;
+    private readonly PodUploadOptions _podUploadOptions;
 
     public DispatchService(
         IDeliveryRepository repository,
@@ -34,7 +36,8 @@ public sealed class DispatchService : IDispatchService
         IPodPdfGenerator pdfGenerator,
         IWhatsAppNotificationService notifications,
         ICommercialClient commercialClient,
-        ILogger<DispatchService> logger)
+        ILogger<DispatchService> logger,
+        IOptions<PodUploadOptions>? podUploadOptions = null)
     {
         _repository = repository;
         _fileStorage = fileStorage;
@@ -42,6 +45,7 @@ public sealed class DispatchService : IDispatchService
         _notifications = notifications;
         _commercialClient = commercialClient;
         _logger = logger;
+        _podUploadOptions = podUploadOptions?.Value ?? new PodUploadOptions();
     }
 
     // ----------------------------- Flota -----------------------------
@@ -324,11 +328,26 @@ public sealed class DispatchService : IDispatchService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var coordenadasError = PodUploadValidator.ValidateCoordinates(
+            request.Latitud, request.Longitud, _podUploadOptions);
+        if (coordenadasError is not null)
+        {
+            throw new CoordenadasInvalidasException(request.Latitud, request.Longitud);
+        }
+
         var orden = await _repository.GetOrdenDespachoByIdAsync(ordenId, cancellationToken)
             ?? throw new OrdenDespachoNotFoundException(ordenId);
 
         if (orden.Estado == EstadoOrdenDespacho.Entregado)
             throw new ConflictoDominioException("La orden ya fue entregada.");
+
+        // Segunda barrera del geofence: el controlador no conoce el distrito de
+        // la orden, pero el servicio sí. Un GPS válido en Lima pero lejos del
+        // distrito de entrega no puede justificar el POD.
+        var distanciaError = PodUploadValidator.ValidateDistrictDistance(
+            request.Latitud, request.Longitud, orden.Distrito, _podUploadOptions);
+        if (distanciaError is not null)
+            throw new CoordenadasInvalidasException(request.Latitud, request.Longitud);
 
         var firmaBase64 = NormalizarBase64(request.FirmaClienteBase64);
         if (string.IsNullOrWhiteSpace(firmaBase64) ||
@@ -338,11 +357,21 @@ public sealed class DispatchService : IDispatchService
         if (request.FotoStream is null || string.IsNullOrWhiteSpace(request.FotoFileName))
             throw new PruebaEntregaIncompletaException("la fotografía de evidencia es obligatoria.");
 
-        if (request.FotoStream.CanSeek && request.FotoStream.Length > MaxFileBytes)
-            throw new DomainException("La foto de evidencia no puede superar los 10 MB.");
+        if (request.FotoStream.CanSeek && request.FotoStream.Length > _podUploadOptions.MaxPhotoBytes)
+            throw new DomainException($"La foto de evidencia no puede superar {_podUploadOptions.MaxPhotoBytes / (1024 * 1024)} MB.");
 
         using var fotoBuffer = new MemoryStream();
         await request.FotoStream.CopyToAsync(fotoBuffer, cancellationToken);
+        fotoBuffer.Position = 0;
+
+        // Segunda barrera: validar antes de guardar aunque el servicio se invoque
+        // desde otro host que no pase por el controlador.
+        var imagenError = PodUploadValidator.ValidateImage(fotoBuffer, _podUploadOptions);
+        if (imagenError is not null)
+        {
+            throw new PruebaEntregaIncompletaException(imagenError);
+        }
+
         fotoBuffer.Position = 0;
 
         var fotoUrl = await _fileStorage.SaveAsync(
@@ -413,8 +442,16 @@ public sealed class DispatchService : IDispatchService
         string? fotoIncidenciaUrl = null;
         if (request.FotoStream is not null && !string.IsNullOrWhiteSpace(request.FotoFileName))
         {
-            if (request.FotoStream.CanSeek && request.FotoStream.Length > MaxFileBytes)
-                throw new DomainException("La foto de incidencia no puede superar los 10 MB.");
+            if (request.FotoStream.CanSeek && request.FotoStream.Length > _podUploadOptions.MaxPhotoBytes)
+                throw new DomainException($"La foto de incidencia no puede superar {_podUploadOptions.MaxPhotoBytes / (1024 * 1024)} MB.");
+
+            var imagenError = PodUploadValidator.ValidateImage(
+                request.FotoStream, _podUploadOptions, "foto de incidencia");
+            if (imagenError is not null)
+                throw new DomainException(imagenError);
+
+            if (request.FotoStream.CanSeek)
+                request.FotoStream.Position = 0;
 
             fotoIncidenciaUrl = await _fileStorage.SaveAsync(
                 request.FotoStream, request.FotoFileName, IncidenciaFolder, cancellationToken);

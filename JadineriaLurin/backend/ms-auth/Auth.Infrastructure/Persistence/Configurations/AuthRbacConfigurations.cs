@@ -38,6 +38,27 @@ public class UsuarioRolConfiguration : IEntityTypeConfiguration<UsuarioRol>
     }
 }
 
+public class UsuarioPermisoConfiguration : IEntityTypeConfiguration<UsuarioPermiso>
+{
+    public void Configure(EntityTypeBuilder<UsuarioPermiso> builder)
+    {
+        builder.ToTable("usuario_permisos");
+        builder.HasKey(up => up.Id);
+        builder.HasIndex(up => new { up.UsuarioId, up.PermisoId }).IsUnique();
+        builder.Property(up => up.Tipo).HasConversion<string>().HasMaxLength(10).IsRequired();
+
+        builder.HasOne(up => up.Usuario)
+            .WithMany(u => u.UsuarioPermisos)
+            .HasForeignKey(up => up.UsuarioId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(up => up.Permiso)
+            .WithMany()
+            .HasForeignKey(up => up.PermisoId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class RolPermisoConfiguration : IEntityTypeConfiguration<RolPermiso>
 {
     public void Configure(EntityTypeBuilder<RolPermiso> builder)

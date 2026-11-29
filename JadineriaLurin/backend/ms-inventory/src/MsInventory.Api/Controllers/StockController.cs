@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsInventory.Application.DTOs;
 using MsInventory.Application.Interfaces;
@@ -27,6 +28,7 @@ public sealed class StockController : ControllerBase
     }
 
     [HttpPost("deduct")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<StockBatchResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<DeductStockResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -43,7 +45,11 @@ public sealed class StockController : ControllerBase
                 ?? throw new DomainException("No se pudo interpretar la solicitud de descuento.");
 
             var result = await _legacyService.DeductStockForSaleAsync(
-                new DeductStockRequest(legacy.ProductId, legacy.Quantity, legacy.Reason),
+                new DeductStockRequest(
+                    legacy.ProductId,
+                    legacy.Quantity,
+                    legacy.Reason,
+                    legacy.ConcurrencyToken),
                 cancellationToken);
 
             return Ok(new
@@ -53,7 +59,8 @@ public sealed class StockController : ControllerBase
                 commonName = result.CommonName,
                 stockAvailable = result.StockAvailable,
                 stockMinimum = result.StockMinimum,
-                alertTriggered = result.LowStockAlertTriggered
+                alertTriggered = result.LowStockAlertTriggered,
+                concurrencyToken = result.ConcurrencyToken
             });
         }
 
@@ -64,6 +71,7 @@ public sealed class StockController : ControllerBase
     }
 
     [HttpPost("release")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<StockBatchResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Release([FromBody] ReleaseStockBatchDto request, CancellationToken cancellationToken)

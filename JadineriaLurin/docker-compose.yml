@@ -2,13 +2,15 @@
 # Jardinería Lurín Smart - Topología de despliegue
 # ----------------------------------------------------------------------------
 # Red privada : lurin_network (bridge)
-# Expuestos   : frontend :3000  y  api-gateway :5000  (únicos `ports:`)
-# Internos    : 7 microservicios (8001-8007), mosquitto (1883), postgres (5432)
+# Expuestos   : frontend :3000, api-gateway :5000 y MQTT :1883 (ESP32 físicos)
+# Internos    : 7 microservicios (8001-8007), postgres (5432), postgres-backup (5432)
 #
-# Base de datos unificada:
-#   lurin_smart         -> esquemas auth, inventory, iot, irrigation,
-#                          commercial, services, delivery
-#   lurin_smart_backup  -> respaldo sincronizado por `db-backup-sync`
+# Base de datos separadas por contenedor:
+#   postgres          -> lurin_smart (primaria, esquemas auth, inventory, iot,
+#                        irrigation, commercial, services, delivery)
+#   postgres-backup   -> lurin_smart_backup (respaldo sincronizado por
+#                        `db-backup-sync`). Los microservicios conmutan su
+#                        conexión a este host ante falla sostenida de la primaria.
 #
 # Uso:
 #   docker compose --env-file .env up -d --build
@@ -26,6 +28,17 @@ x-jwt-env: &jwt-env
   Jwt__Issuer: ${JWT_ISSUER:-ms-auth}
   Jwt__Audience: ${JWT_AUDIENCE:-jardineria-lurin}
   Jwt__SecretKey: ${JWT_SECRET_KEY:-DEV_SECRET_KEY_CAMBIAR_EN_PRODUCCION_1234567890_ABCDEFGHIJKLMNOP}
+  # Tokens de acceso de vida corta: la revocación inmediata la hace ms-auth.
+  Jwt__ExpirationMinutes: ${JWT_EXPIRATION_MINUTES:-60}
+
+# Token interno compartido para la introspección de jti en los 7 servicios.
+x-platform-env: &platform-env
+  PlatformSecurity__AuthBaseUrl: http://ms-auth:8001/
+  PlatformSecurity__ServiceToken: ${INTERNAL_SERVICE_TOKEN:-DEV_INTERNAL_SERVICE_TOKEN_CAMBIAR}
+  PlatformSecurity__FailClosed: ${PLATFORM_SECURITY_FAIL_CLOSED:-true}
+  PlatformSecurity__TimeoutMilliseconds: 1500
+  # Caché distribuida de jti revocados: ms-auth escribe y los 7 servicios leen.
+  PlatformSecurity__RedisConnectionString: ${REDIS_CONNECTION:-redis:6379}
 
 x-service-base: &service-base
   restart: unless-stopped
@@ -59,8 +72,33 @@ services:
       start_period: 10s
 
   # -------------------------------------------------------------------------
+  # Instancia PostgreSQL independiente para el respaldo. No comparte volumen
+  # ni motor con la primaria: si el contenedor `postgres` cae, el respaldo
+  # sigue disponible y los microservicios pueden conmutar a él.
+  # -------------------------------------------------------------------------
+  postgres-backup:
+    image: postgres:16-alpine
+    container_name: postgres-backup
+    <<: *service-base
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgre}
+      POSTGRES_DB: ${POSTGRES_BACKUP_DB:-lurin_smart_backup}
+      POSTGRES_PORT: "5432"
+    expose:
+      - "5432"
+    volumes:
+      - postgres_backup_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_BACKUP_DB:-lurin_smart_backup}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # -------------------------------------------------------------------------
   # Respaldo continuo: copia lurin_smart -> lurin_smart_backup.
-  # No publica puertos; solo habla con `postgres` dentro de lurin_network.
+  # No publica puertos; habla con ambos motores dentro de lurin_network.
   # -------------------------------------------------------------------------
   db-backup-sync:
     image: postgres:16-alpine
@@ -68,6 +106,7 @@ services:
     <<: *service-base
     environment:
       PGHOST: postgres
+      BACKUP_HOST: postgres-backup
       PGPORT: "5432"
       PGUSER: ${POSTGRES_USER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgre}
@@ -80,14 +119,36 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      postgres-backup:
+        condition: service_healthy
+
+  # -------------------------------------------------------------------------
+  # Redis: caché compartida de revocación JWT. No expone puertos al host;
+  # si cae, los servicios siguen validando por introspección (fail-closed).
+  # -------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    <<: *service-base
+    command: ["redis-server", "--appendonly", "yes"]
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/var/lib/redis/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   mosquitto:
     image: eclipse-mosquitto:2
     container_name: mosquitto
     <<: *service-base
     # Para conectar nodos físicos ESP32 desde la Wi-Fi local, descomentar:
-    # ports:
-    #   - "1883:1883"
+    ports:
+      - "1883:1883"
     expose:
       - "1883"
     volumes:
@@ -110,16 +171,28 @@ services:
     container_name: ms-auth
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8001
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      Frontend__ResetPasswordUrl: http://localhost:3000/reset-password
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      Frontend__ResetPasswordUrl: ${FRONTEND_RESET_PASSWORD_URL:-http://localhost:3000/reset-password}
+      Email__Host: ${SMTP_HOST:-}
+      Email__Port: ${SMTP_PORT:-587}
+      Email__UseStartTls: ${SMTP_USE_STARTTLS:-true}
+      Email__Username: ${SMTP_USERNAME:-}
+      Email__Password: ${SMTP_PASSWORD:-}
+      Email__From: ${SMTP_FROM:-noreply@jardinerialurin.pe}
+      Email__FromName: ${SMTP_FROM_NAME:-Jardinería Lurín}
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8001"
+    # Q2: carga de auth acotada; la validación de sesiones no compite con IoT.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8001' || exit 1"]
       interval: 15s
@@ -129,6 +202,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      postgres-backup:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   ms-inventory:
     build:
@@ -137,17 +214,30 @@ services:
     container_name: ms-inventory
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8002
       ConnectionStrings__InventoryDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8002"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8002' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: inventario/FEFO se escala independientemente del POS.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     depends_on:
       postgres:
+        condition: service_healthy
+      postgres-backup:
         condition: service_healthy
     volumes:
       - inventory_storage:/app/storage
@@ -159,12 +249,12 @@ services:
     container_name: ms-iot
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8003
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Mqtt__Enabled: "true"
       Mqtt__BrokerHost: mosquitto
       Mqtt__BrokerPort: "1883"
@@ -172,13 +262,26 @@ services:
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8003"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8003' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: telemetría MQTT continua; límite propio para no afectar facturación.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     depends_on:
       postgres:
+        condition: service_healthy
+      postgres-backup:
         condition: service_healthy
       mosquitto:
         condition: service_healthy
       ms-irrigation:
-        condition: service_started
+        condition: service_healthy
 
   ms-irrigation:
     build:
@@ -187,12 +290,12 @@ services:
     container_name: ms-irrigation
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8004
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Mqtt__Enabled: "true"
       Mqtt__BrokerHost: mosquitto
       Mqtt__BrokerPort: "1883"
@@ -201,8 +304,21 @@ services:
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8004"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8004' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: control de válvulas en tiempo real, aislado de picos de SUNAT/PDF.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     depends_on:
       postgres:
+        condition: service_healthy
+      postgres-backup:
         condition: service_healthy
       mosquitto:
         condition: service_healthy
@@ -214,26 +330,44 @@ services:
     container_name: ms-commercial
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8005
       ConnectionStrings__CommercialDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       InventoryApi__BaseUrl: http://ms-inventory:8002/
       DeliveryApi__BaseUrl: http://ms-delivery:8007/
       ReceiptStorage__RootPath: storage
       ReceiptStorage__PublicPath: /api/commercial/invoices
+      # SUNAT/OSE real; si no se configura el endpoint se mantiene el mock local.
+      Sunat__OseEndpoint: ${SUNAT_OSE_ENDPOINT:-}
+      Sunat__OseToken: ${SUNAT_OSE_TOKEN:-}
+      Sunat__TimeoutSeconds: 4
+      Sunat__ForceContingency: ${SUNAT_FORCE_CONTINGENCY:-false}
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8005"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8005' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: POS/SUNAT/PDF recibe su propio presupuesto (picos de facturación).
+    deploy:
+      resources:
+        limits: { cpus: "1.00", memory: 1G }
+        reservations: { cpus: "0.20", memory: 256M }
     depends_on:
       postgres:
         condition: service_healthy
+      postgres-backup:
+        condition: service_healthy
       ms-inventory:
-        condition: service_started
+        condition: service_healthy
       ms-delivery:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - commercial_storage:/app/storage
 
@@ -244,12 +378,12 @@ services:
     container_name: ms-services
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8006
       ConnectionStrings__ServicesDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Integrations__Inventory__Enabled: "false"
       Integrations__Inventory__BaseUrl: http://ms-inventory:8002
       Integrations__Inventory__PricePath: /api/inventory/products/{id}/price
@@ -257,15 +391,28 @@ services:
       Cors__AllowedOrigins__0: http://localhost:3000
     expose:
       - "8006"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8006' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: generación de reportes/PDF en ms-services, separada del POS.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     depends_on:
       postgres:
         condition: service_healthy
+      postgres-backup:
+        condition: service_healthy
       ms-auth:
-        condition: service_started
+        condition: service_healthy
       ms-inventory:
-        condition: service_started
+        condition: service_healthy
       ms-commercial:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - services_storage:/app/storage
 
@@ -276,20 +423,33 @@ services:
     container_name: ms-delivery
     <<: *service-base
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *platform-env]
       ASPNETCORE_ENVIRONMENT: Docker
       ASPNETCORE_URLS: http://+:8007
       ConnectionStrings__DeliveryDb: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       DatabaseFailover__PrimaryConnection: Host=postgres;Port=5432;Database=lurin_smart;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
-      DatabaseFailover__BackupConnection: Host=postgres;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
+      DatabaseFailover__BackupConnection: Host=postgres-backup;Port=5432;Database=lurin_smart_backup;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgre}
       Cors__AllowedOrigins__0: http://localhost:3000
       CommercialApi__BaseUrl: http://ms-commercial:8005/
     expose:
       - "8007"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8007' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Q2: logística tiene su propio límite; un pico de entregas no impacta riego.
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 512M }
+        reservations: { cpus: "0.10", memory: 128M }
     # No se añade depends_on ms-commercial: ms-commercial ya depende de ms-delivery
     # y eso crearía un ciclo en Docker Compose. El cliente HTTP es tolerante a fallos.
     depends_on:
       postgres:
+        condition: service_healthy
+      postgres-backup:
         condition: service_healthy
     volumes:
       - delivery_storage:/app/storage
@@ -322,17 +482,17 @@ services:
       ms-auth:
         condition: service_healthy
       ms-inventory:
-        condition: service_started
+        condition: service_healthy
       ms-iot:
-        condition: service_started
+        condition: service_healthy
       ms-irrigation:
-        condition: service_started
+        condition: service_healthy
       ms-commercial:
-        condition: service_started
+        condition: service_healthy
       ms-services:
-        condition: service_started
+        condition: service_healthy
       ms-delivery:
-        condition: service_started
+        condition: service_healthy
 
   # =========================================================================
   # FRONTEND (React + Nginx) - expuesto al host en :3000
@@ -349,7 +509,7 @@ services:
       - "3000:80"
     depends_on:
       api-gateway:
-        condition: service_started
+        condition: service_healthy
 
 networks:
   lurin_network:
@@ -358,6 +518,8 @@ networks:
 
 volumes:
   postgres_data:
+  postgres_backup_data:
+  redis_data:
   mosquitto_data:
   inventory_storage:
   delivery_storage:

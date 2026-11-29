@@ -69,8 +69,10 @@ public sealed class MqttPublisher : IMqttPublisher, IValveCommandPublisher
         }
 
         var topic = BuildValveTopic(command.CodigoSector);
+        var commandId = command.CommandId == Guid.Empty ? Guid.NewGuid() : command.CommandId;
         var payload = new
         {
+            commandId,
             ordenRiegoId = command.OrdenRiegoId,
             codigoSector = command.CodigoSector,
             action = "OPEN",
@@ -90,8 +92,10 @@ public sealed class MqttPublisher : IMqttPublisher, IValveCommandPublisher
         }
 
         var topic = BuildValveTopic(command.CodigoSector);
+        var commandId = command.CommandId == Guid.Empty ? Guid.NewGuid() : command.CommandId;
         var payload = new
         {
+            commandId,
             ordenRiegoId = command.OrdenRiegoId,
             codigoSector = command.CodigoSector,
             action = "CLOSE",

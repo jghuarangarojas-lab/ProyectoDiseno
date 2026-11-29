@@ -38,7 +38,7 @@ export function LowStockBanner({
           <span className="text-xs text-amber-700">Sugerencia de compra: {alert.suggestedOrderQuantity}</span>
           {onOpenSupplies && (
             <button type="button" onClick={onOpenSupplies} className="text-xs font-bold underline underline-offset-2">
-              Ver insumos
+              Ver en catálogo
             </button>
           )}
           <button

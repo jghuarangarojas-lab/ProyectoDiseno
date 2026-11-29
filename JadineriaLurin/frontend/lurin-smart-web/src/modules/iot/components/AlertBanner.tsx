@@ -5,6 +5,9 @@ import type { AlertaVivo, TipoAlertaVivo } from '../types/iot.types';
 interface AlertBannerProps {
   alerts: AlertaVivo[];
   onDismiss: (id: string) => void;
+  /** Migrado de la página /iot/mapa: resuelve la alerta en el servidor. */
+  onResolve?: (serverAlertId: string) => void;
+  resolvingId?: string | null;
 }
 
 interface AlertaEstilo {
@@ -41,7 +44,12 @@ const ESTILO_POR_TIPO: Record<TipoAlertaVivo, AlertaEstilo> = {
   },
 };
 
-export function AlertBanner({ alerts, onDismiss }: AlertBannerProps) {
+export function AlertBanner({
+  alerts,
+  onDismiss,
+  onResolve,
+  resolvingId,
+}: AlertBannerProps) {
   if (alerts.length === 0) {
     return null;
   }
@@ -75,14 +83,28 @@ export function AlertBanner({ alerts, onDismiss }: AlertBannerProps) {
                 {formatDateTime(alert.timestamp)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onDismiss(alert.id)}
-              aria-label="Descartar alerta"
-              className="rounded-full p-1.5 text-slate-500 transition hover:bg-white/70 hover:text-slate-700"
-            >
-              <CloseIcon className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {alert.serverAlertId && onResolve && (
+                <button
+                  type="button"
+                  onClick={() => onResolve(alert.serverAlertId!)}
+                  disabled={resolvingId === alert.serverAlertId}
+                  className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {resolvingId === alert.serverAlertId
+                    ? 'Resolviendo…'
+                    : 'Marcar como resuelto'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onDismiss(alert.id)}
+                aria-label="Descartar alerta"
+                className="rounded-full p-1.5 text-slate-500 transition hover:bg-white/70 hover:text-slate-700"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         );
       })}

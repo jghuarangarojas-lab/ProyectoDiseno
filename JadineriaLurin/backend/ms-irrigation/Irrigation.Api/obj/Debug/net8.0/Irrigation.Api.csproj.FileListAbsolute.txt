@@ -132,3 +132,5 @@ C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irri
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Microsoft.IdentityModel.Tokens.dll
 C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\System.IdentityModel.Tokens.Jwt.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\Pipelines.Sockets.Unofficial.dll
+C:\Users\Lenovo\Desktop\proyectodiseno\JadineriaLurin\backend\ms-irrigation\Irrigation.Api\bin\Debug\net8.0\StackExchange.Redis.dll

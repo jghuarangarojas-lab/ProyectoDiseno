@@ -143,6 +143,13 @@ public sealed class ValveAckSubscriber : BackgroundService
                 ordenId = parsedId;
             }
 
+            Guid? commandId = null;
+            var commandIdTexto = GetString(root, "commandId");
+            if (Guid.TryParse(commandIdTexto, out var parsedCommandId))
+            {
+                commandId = parsedCommandId;
+            }
+
             var actionAck = GetString(root, "actionAck") ?? GetString(root, "action") ?? string.Empty;
             var relayState = false;
             if (root.TryGetProperty("relayState", out var relayElement))
@@ -157,7 +164,7 @@ public sealed class ValveAckSubscriber : BackgroundService
                 };
             }
 
-            var ack = new ValveAckMessage(ordenId, codigoSector, actionAck, relayState, DateTime.UtcNow);
+            var ack = new ValveAckMessage(ordenId, codigoSector, actionAck, relayState, DateTime.UtcNow, commandId);
 
             using var scope = _scopeFactory.CreateScope();
             var controlService = scope.ServiceProvider.GetRequiredService<IIrrigationControlService>();

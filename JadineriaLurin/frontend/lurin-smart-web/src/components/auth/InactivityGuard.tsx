@@ -4,7 +4,7 @@ import { useInactivityLogout } from '../../hooks/useInactivityLogout';
 import { InactivityModal } from './InactivityModal';
 
 /**
- * Vigila la sesión del usuario autenticado: a las 2 horas de inactividad
+ * Vigila la sesión del usuario autenticado: a la hora de inactividad
  * muestra el modal; si no se confirma en 60 segundos, borra el JWT y
  * recarga la página (cierre de sesión por inactividad).
  */

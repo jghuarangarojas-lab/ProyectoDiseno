@@ -6,7 +6,6 @@ using MsInventory.Application.Interfaces;
 namespace MsInventory.Api.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/inventory")]
 [Produces("application/json")]
 public sealed class CatalogController : ControllerBase
@@ -19,6 +18,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpGet("catalog")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<CatalogItemDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCatalog(
         [FromQuery] string? search,
@@ -30,6 +30,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpGet("categories")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<CategoriaDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
     {
@@ -37,6 +38,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpPost("categories")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<CategoriaDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateCategory([FromBody] CreateCategoriaDto request, CancellationToken cancellationToken)
@@ -46,6 +48,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpGet("species")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<EspecieVegetalDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSpecies(
         [FromQuery] string? search,
@@ -56,6 +59,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpPost("species")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<EspecieVegetalDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateSpecies([FromBody] CreateEspecieVegetalDto request, CancellationToken cancellationToken)
@@ -65,6 +69,7 @@ public sealed class CatalogController : ControllerBase
     }
 
     [HttpGet("dashboard")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<InventoryDashboardDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDashboard(CancellationToken cancellationToken)
     {

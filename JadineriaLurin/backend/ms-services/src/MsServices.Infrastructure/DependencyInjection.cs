@@ -45,12 +45,18 @@ public static class DependencyInjection
                 .Get<InventoryOptions>()
             ?? new InventoryOptions();
 
+        var serviceToken = configuration["PlatformSecurity:ServiceToken"];
+        if (string.IsNullOrWhiteSpace(serviceToken))
+            serviceToken = "DEV_INTERNAL_SERVICE_TOKEN_CAMBIAR";
+
         services.AddHttpClient<IInventoryPriceClient, InventoryPriceClient>(
             InventoryPriceClient.HttpClientName,
             client =>
             {
                 client.BaseAddress = new Uri(inventoryOptions.BaseUrl.TrimEnd('/') + "/");
                 client.Timeout = TimeSpan.FromSeconds(Math.Max(1, inventoryOptions.TimeoutSeconds));
+                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                    InternalServiceTokenConstants.HeaderName, serviceToken);
             });
 
         return services;

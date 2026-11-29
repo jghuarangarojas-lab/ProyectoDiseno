@@ -139,7 +139,16 @@ export const toDateInputValue = (value: string | null | undefined): string => {
   return value.slice(0, 10);
 };
 
-export const uuid = (): string =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : '00000000-0000-4000-8000-000000000000';
+export const uuid = (): string => {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+
+  // Fallback para contextos no seguros (p. ej. acceso por IP local) donde
+  // crypto.randomUUID no está disponible.
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+};

@@ -229,3 +229,17 @@ export function ChevronDownIcon({ className = 'h-5 w-5' }: IconProps) {
     </svg>
   );
 }
+
+export function LockIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M7 10V7a5 5 0 0 1 10 0v3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <rect x="4.5" y="10" width="15" height="11" rx="2.5" fill="currentColor" />
+    </svg>
+  );
+}

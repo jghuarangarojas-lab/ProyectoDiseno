@@ -1,16 +1,12 @@
 ﻿using Microsoft.Extensions.Options;
 using MsInventory.Application.Abstractions;
+using MsInventory.Application.Validation;
 
 namespace MsInventory.Infrastructure.Storage;
 
 public sealed class LocalFileStorageService : IFileStorageService
 {
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".png", ".webp", ".gif"
-    };
-
-    private const long MaxFileSizeBytes = 5 * 1024 * 1024;
+    private const long MaxFileSizeBytes = ImageUploadValidation.MaxFileSizeBytes;
 
     private readonly LocalFileStorageOptions _options;
 
@@ -28,21 +24,30 @@ public sealed class LocalFileStorageService : IFileStorageService
         if (string.IsNullOrWhiteSpace(folder))
             throw new ArgumentException("Carpeta inválida.", nameof(folder));
 
-        if (content.CanSeek && content.Length > MaxFileSizeBytes)
-            throw new InvalidOperationException($"El archivo excede el tamaño máximo permitido ({MaxFileSizeBytes / 1024 / 1024} MB).");
-
-        var extension = Path.GetExtension(fileName);
-        if (string.IsNullOrWhiteSpace(extension))
-            throw new InvalidOperationException("El archivo debe tener una extensión.");
-        extension = extension.ToLowerInvariant();
-        if (!AllowedExtensions.Contains(extension))
-            throw new InvalidOperationException($"Tipo de archivo no permitido: '{extension}'. Extensiones válidas: {string.Join(", ", AllowedExtensions)}.");
-
         var sanitizedFolder = folder.Replace('\\', '/').Trim().Trim('/');
         if (string.IsNullOrWhiteSpace(sanitizedFolder))
             throw new ArgumentException("Carpeta inválida.", nameof(folder));
         if (sanitizedFolder.Contains("..") || sanitizedFolder.Contains(':'))
             throw new InvalidOperationException("Ruta de carpeta no permitida.");
+
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(extension))
+            throw new InvalidOperationException("El archivo debe tener una extensión.");
+
+        // Los streams no seekables se almacenan en memoria para poder verificar
+        // tamaño y bytes mágicos sin consumirlos antes de guardarlos.
+        await using var buffered = content.CanSeek ? null : new MemoryStream();
+        Stream effectiveContent = content;
+        if (buffered is not null)
+        {
+            await content.CopyToAsync(buffered, cancellationToken);
+            buffered.Position = 0;
+            effectiveContent = buffered;
+        }
+
+        var validationError = ImageUploadValidation.Validate(effectiveContent, fileName, "La imagen");
+        if (validationError is not null)
+            throw new InvalidOperationException(validationError);
 
         var rootFullPath = Path.GetFullPath(_options.RootPath);
         Directory.CreateDirectory(rootFullPath);
@@ -64,7 +69,7 @@ public sealed class LocalFileStorageService : IFileStorageService
             throw new InvalidOperationException("Ruta fuera del directorio permitido.");
 
         await using var fileStream = File.Create(fullPathResolved);
-        await content.CopyToAsync(fileStream, cancellationToken);
+        await effectiveContent.CopyToAsync(fileStream, cancellationToken);
 
         if (fileStream.Length > MaxFileSizeBytes)
         {

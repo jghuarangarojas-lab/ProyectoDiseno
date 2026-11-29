@@ -6,6 +6,7 @@ import type {
   LoginRequest,
   LoginResponse,
   ResetPasswordRequest,
+  UpdateOwnProfileRequest,
   UserProfileResponse,
 } from '../types/auth';
 
@@ -29,6 +30,11 @@ export const authService = {
 
   async me(): Promise<UserProfileResponse> {
     const { data } = await client.get<UserProfileResponse>('/api/auth/me');
+    return data;
+  },
+
+  async updateMyProfile(request: UpdateOwnProfileRequest): Promise<UserProfileResponse> {
+    const { data } = await client.patch<UserProfileResponse>('/api/auth/me', request);
     return data;
   },
 

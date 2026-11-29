@@ -27,6 +27,7 @@ public class IrrigationController : ControllerBase
     // Contrato actual: sectores, bomba y órdenes
     // ------------------------------------------------------------------
 
+    [Authorize(Policy = "irrigation.read")]
     [HttpGet("sectors")]
     [ProducesResponseType(typeof(IReadOnlyCollection<SectorRiegoDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSectors(CancellationToken cancellationToken)
@@ -34,6 +35,7 @@ public class IrrigationController : ControllerBase
         return Ok(await _controlService.GetSectorsAsync(cancellationToken));
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("sectors")]
     [ProducesResponseType(typeof(SectorRiegoDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateSector(
@@ -44,6 +46,7 @@ public class IrrigationController : ControllerBase
         return CreatedAtAction(nameof(GetSectors), new { codigo = result.CodigoSector }, result);
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("orders/automatic")]
     [ProducesResponseType(typeof(OrderRequestResultDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -55,8 +58,8 @@ public class IrrigationController : ControllerBase
         return Accepted(result);
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("orders/manual")]
-    [Authorize(Roles = "BOTANIST,ADMIN")]
     [ProducesResponseType(typeof(OrderRequestResultDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> StartManual(
@@ -67,8 +70,8 @@ public class IrrigationController : ControllerBase
         return Accepted(result);
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("sectors/{id:guid}/stop")]
-    [Authorize(Roles = "BOTANIST,ADMIN")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> StopSector(Guid id, CancellationToken cancellationToken)
     {
@@ -76,6 +79,7 @@ public class IrrigationController : ControllerBase
         return Accepted(new { sectorId = id, message = "Comando CLOSE enviado al sector." });
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPatch("sectors/{id:guid}/maintenance-lock")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ToggleMaintenanceLock(
@@ -87,6 +91,7 @@ public class IrrigationController : ControllerBase
         return Ok(new { sectorId = id, bloqueado = dto.Bloquear });
     }
 
+    [Authorize(Policy = "irrigation.read")]
     [HttpGet("pump")]
     [ProducesResponseType(typeof(PumpStatusDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPump(CancellationToken cancellationToken)
@@ -94,6 +99,7 @@ public class IrrigationController : ControllerBase
         return Ok(await _controlService.GetPumpAsync(cancellationToken));
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPut("pump/config")]
     [ProducesResponseType(typeof(PumpStatusDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdatePumpConfig(
@@ -103,8 +109,8 @@ public class IrrigationController : ControllerBase
         return Ok(await _controlService.UpdatePumpConfigAsync(dto, cancellationToken));
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("pump/emergency-stop")]
-    [Authorize(Roles = "BOTANIST,ADMIN")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> EmergencyStop(CancellationToken cancellationToken)
     {
@@ -112,6 +118,7 @@ public class IrrigationController : ControllerBase
         return Accepted(new { message = "Parada de emergencia activada." });
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("pump/reset-emergency")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResetEmergency(CancellationToken cancellationToken)
@@ -120,6 +127,7 @@ public class IrrigationController : ControllerBase
         return Ok(new { message = "Bomba restablecida a reposo." });
     }
 
+    [Authorize(Policy = "irrigation.read")]
     [HttpGet("orders")]
     [ProducesResponseType(typeof(IReadOnlyCollection<OrdenRiegoDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOrders(
@@ -136,6 +144,7 @@ public class IrrigationController : ControllerBase
     // Endpoints legacy conservados para compatibilidad con el dashboard actual
     // ------------------------------------------------------------------
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("start")]
     [ProducesResponseType(typeof(IrrigationActionDto), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -145,6 +154,7 @@ public class IrrigationController : ControllerBase
         return AcceptedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPost("{id:guid}/cancel")]
     [ProducesResponseType(typeof(IrrigationActionDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel(Guid id, [FromBody] CancelIrrigationDto dto, CancellationToken cancellationToken)
@@ -153,6 +163,7 @@ public class IrrigationController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Policy = "irrigation.write")]
     [HttpPut("{id:guid}/cancellation-reason")]
     [ProducesResponseType(typeof(IrrigationActionDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateCancellationReason(
@@ -164,6 +175,7 @@ public class IrrigationController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Policy = "irrigation.read")]
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(IrrigationActionDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
@@ -178,6 +190,7 @@ public class IrrigationController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize(Policy = "irrigation.read")]
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyCollection<IrrigationActionDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByDevice(

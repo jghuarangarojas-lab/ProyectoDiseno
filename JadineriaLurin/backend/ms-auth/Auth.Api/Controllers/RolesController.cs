@@ -25,6 +25,14 @@ public class RolesController : ControllerBase
         return Ok(await _managementService.GetRolesAsync(cancellationToken));
     }
 
+    /// <summary>Catálogo completo de permisos, incluso si ningún rol los tiene asignados.</summary>
+    [HttpGet("permissions-catalog")]
+    [ProducesResponseType(typeof(List<PermisoDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<PermisoDto>>> GetPermissionsCatalog(CancellationToken cancellationToken)
+    {
+        return Ok(await _managementService.GetPermissionsAsync(cancellationToken));
+    }
+
     [HttpPut("{id:guid}/permissions")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdatePermissions(

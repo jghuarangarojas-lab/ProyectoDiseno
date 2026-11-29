@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** 2 horas de inactividad disparan el aviso de cierre de sesión. */
-const IDLE_LIMIT_MS = 2 * 60 * 60 * 1000;
+/** 1 hora de inactividad dispara el aviso de cierre de sesión. */
+const IDLE_LIMIT_MS = 60 * 60 * 1000;
 
 /** El usuario dispone de 60 segundos para confirmar que sigue ahí. */
 const CONFIRM_LIMIT_SECONDS = 60;
@@ -25,7 +25,7 @@ interface UseInactivityLogoutResult {
 /**
  * Control de inactividad:
  * 1. Rastrea mouse, teclado y toques en pantalla.
- * 2. Tras 2 horas sin actividad muestra el modal de advertencia.
+ * 2. Tras 1 hora sin actividad muestra el modal de advertencia.
  * 3. Si el usuario no confirma en 60 segundos, ejecuta el logout forzado.
  *
  * Mientras el modal está abierto, la actividad NO lo disipa: solo lo hace
@@ -50,7 +50,7 @@ export function useInactivityLogout({
     onForceLogoutRef.current = onForceLogout;
   }, [onForceLogout]);
 
-  // Temporizador principal de inactividad (2 horas).
+  // Temporizador principal de inactividad (1 hora).
   useEffect(() => {
     if (!isActive) {
       setIsWarningOpen(false);

@@ -12,36 +12,36 @@ public static class InventoryDbContextSeed
 
         var products = new[]
         {
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "V001", CommonName = "Violeta Americana", ImageUrl = "/images/v001.jpg", Category = "Plantas", StockAvailable = 40, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "R001", CommonName = "Rosa Roja Maceta 15cm", ImageUrl = "/images/r001.jpg", Category = "Plantas", StockAvailable = 8, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "F001", CommonName = "Fertilizante Orgánico 1kg", ImageUrl = "/images/fertilizante-organico.svg", Category = "Insumos", StockAvailable = 25, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "M001", CommonName = "Maceta Cerámica 20cm", ImageUrl = "/images/m001.jpg", Category = "Macetas", StockAvailable = 5, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "S001", CommonName = "Sustrato Universal 10L", ImageUrl = "/images/sustrato-universal.svg", Category = "Insumos", StockAvailable = 60, StockMinimum = 20, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "T001", CommonName = "Tijera de Poda Profesional", ImageUrl = "/images/t001.jpg", Category = "Herramientas", StockAvailable = 15, StockMinimum = 5, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "A001", CommonName = "Aspersor de Riego 360°", ImageUrl = "/images/a001.jpg", Category = "Riego", StockAvailable = 30, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "C001", CommonName = "Césped en Rollo (m²)", ImageUrl = "/images/c001.jpg", Category = "Plantas", StockAvailable = 120, StockMinimum = 40, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "V001", CommonName = "Violeta Americana", ImageUrl = "/images/productos/v001.svg", Category = "Plantas", StockAvailable = 40, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "R001", CommonName = "Rosa Roja Maceta 15cm", ImageUrl = "/images/productos/r001.svg", Category = "Plantas", StockAvailable = 8, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "F001", CommonName = "Fertilizante Orgánico 1kg", ImageUrl = "/images/productos/fertilizante-organico.svg", Category = "Insumos", StockAvailable = 25, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "M001", CommonName = "Maceta Cerámica 20cm", ImageUrl = "/images/productos/m001.svg", Category = "Macetas", StockAvailable = 5, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "S001", CommonName = "Sustrato Universal 10L", ImageUrl = "/images/productos/sustrato-universal.svg", Category = "Insumos", StockAvailable = 60, StockMinimum = 20, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "T001", CommonName = "Tijera de Poda Profesional", ImageUrl = "/images/productos/t001.svg", Category = "Herramientas", StockAvailable = 15, StockMinimum = 5, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "A001", CommonName = "Aspersor de Riego 360°", ImageUrl = "/images/productos/a001.svg", Category = "Riego", StockAvailable = 30, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "C001", CommonName = "Césped en Rollo (m²)", ImageUrl = "/images/productos/c001.svg", Category = "Plantas", StockAvailable = 120, StockMinimum = 40, CreatedAt = now, UpdatedAt = now },
 
             // Catálogo ampliado. SKUs únicos; categorías ya existentes en la BD.
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "V002", CommonName = "Violeta Africana Maceta 12cm", ImageUrl = "/images/v002.jpg", Category = "Plantas", StockAvailable = 35, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "V003", CommonName = "Geranio Rojo Maceta 15cm", ImageUrl = "/images/v003.jpg", Category = "Plantas", StockAvailable = 28, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "R002", CommonName = "Rosa Blanca Maceta 15cm", ImageUrl = "/images/r002.jpg", Category = "Plantas", StockAvailable = 18, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "R003", CommonName = "Rosal Enano Maceta 20cm", ImageUrl = "/images/r003.jpg", Category = "Plantas", StockAvailable = 12, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "C002", CommonName = "Césped Bermuda (m²)", ImageUrl = "/images/c002.jpg", Category = "Plantas", StockAvailable = 90, StockMinimum = 30, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "C003", CommonName = "Césped Pasto Argentino (m²)", ImageUrl = "/images/c003.jpg", Category = "Plantas", StockAvailable = 75, StockMinimum = 30, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "F002", CommonName = "Fertilizante NPK 15-15-15 1kg", ImageUrl = "/images/fertilizante-npk.svg", Category = "Insumos", StockAvailable = 30, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "F003", CommonName = "Abono Compostado 5kg", ImageUrl = "/images/abono-compostado.svg", Category = "Insumos", StockAvailable = 22, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "F004", CommonName = "Humus de Lombriz 2kg", ImageUrl = "/images/humus-lombriz.svg", Category = "Insumos", StockAvailable = 26, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "S002", CommonName = "Sustrato para Orquídeas 5L", ImageUrl = "/images/sustrato-orquideas.svg", Category = "Insumos", StockAvailable = 24, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "S003", CommonName = "Tierra Negra Enriquecida 20L", ImageUrl = "/images/tierra-negra.svg", Category = "Insumos", StockAvailable = 45, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "S004", CommonName = "Perlita Agrícola 1L", ImageUrl = "/images/perlita-agricola.svg", Category = "Insumos", StockAvailable = 33, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "M002", CommonName = "Maceta Plástica 25cm", ImageUrl = "/images/m002.jpg", Category = "Macetas", StockAvailable = 40, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "M003", CommonName = "Maceta Cerámica 30cm con Platillo", ImageUrl = "/images/m003.jpg", Category = "Macetas", StockAvailable = 14, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "M004", CommonName = "Maceta Colgante 18cm", ImageUrl = "/images/m004.jpg", Category = "Macetas", StockAvailable = 20, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "T002", CommonName = "Pala de Jardín Acero Inoxidable", ImageUrl = "/images/t002.jpg", Category = "Herramientas", StockAvailable = 18, StockMinimum = 6, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "T003", CommonName = "Rastrillo de Jardín 14 Dientes", ImageUrl = "/images/t003.jpg", Category = "Herramientas", StockAvailable = 16, StockMinimum = 6, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "T004", CommonName = "Regadera Plástica 5L", ImageUrl = "/images/t004.jpg", Category = "Herramientas", StockAvailable = 22, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "A002", CommonName = "Manguera de Riego 15m", ImageUrl = "/images/a002.jpg", Category = "Riego", StockAvailable = 24, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
-            new ProductPlant { Id = Guid.NewGuid(), Sku = "A003", CommonName = "Kit Goteros de Riego (x10)", ImageUrl = "/images/a003.jpg", Category = "Riego", StockAvailable = 50, StockMinimum = 15, CreatedAt = now, UpdatedAt = now }
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "V002", CommonName = "Violeta Africana Maceta 12cm", ImageUrl = "/images/productos/v002.svg", Category = "Plantas", StockAvailable = 35, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "V003", CommonName = "Geranio Rojo Maceta 15cm", ImageUrl = "/images/productos/v003.svg", Category = "Plantas", StockAvailable = 28, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "R002", CommonName = "Rosa Blanca Maceta 15cm", ImageUrl = "/images/productos/r002.svg", Category = "Plantas", StockAvailable = 18, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "R003", CommonName = "Rosal Enano Maceta 20cm", ImageUrl = "/images/productos/r003.svg", Category = "Plantas", StockAvailable = 12, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "C002", CommonName = "Césped Bermuda (m²)", ImageUrl = "/images/productos/c002.svg", Category = "Plantas", StockAvailable = 90, StockMinimum = 30, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "C003", CommonName = "Césped Pasto Argentino (m²)", ImageUrl = "/images/productos/c003.svg", Category = "Plantas", StockAvailable = 75, StockMinimum = 30, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "F002", CommonName = "Fertilizante NPK 15-15-15 1kg", ImageUrl = "/images/productos/fertilizante-npk.svg", Category = "Insumos", StockAvailable = 30, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "F003", CommonName = "Abono Compostado 5kg", ImageUrl = "/images/productos/abono-compostado.svg", Category = "Insumos", StockAvailable = 22, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "F004", CommonName = "Humus de Lombriz 2kg", ImageUrl = "/images/productos/humus-lombriz.svg", Category = "Insumos", StockAvailable = 26, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "S002", CommonName = "Sustrato para Orquídeas 5L", ImageUrl = "/images/productos/sustrato-orquideas.svg", Category = "Insumos", StockAvailable = 24, StockMinimum = 10, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "S003", CommonName = "Tierra Negra Enriquecida 20L", ImageUrl = "/images/productos/tierra-negra.svg", Category = "Insumos", StockAvailable = 45, StockMinimum = 15, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "S004", CommonName = "Perlita Agrícola 1L", ImageUrl = "/images/productos/perlita-agricola.svg", Category = "Insumos", StockAvailable = 33, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "M002", CommonName = "Maceta Plástica 25cm", ImageUrl = "/images/productos/m002.svg", Category = "Macetas", StockAvailable = 40, StockMinimum = 12, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "M003", CommonName = "Maceta Cerámica 30cm con Platillo", ImageUrl = "/images/productos/m003.svg", Category = "Macetas", StockAvailable = 14, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "M004", CommonName = "Maceta Colgante 18cm", ImageUrl = "/images/productos/m004.svg", Category = "Macetas", StockAvailable = 20, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "T002", CommonName = "Pala de Jardín Acero Inoxidable", ImageUrl = "/images/productos/t002.svg", Category = "Herramientas", StockAvailable = 18, StockMinimum = 6, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "T003", CommonName = "Rastrillo de Jardín 14 Dientes", ImageUrl = "/images/productos/t003.svg", Category = "Herramientas", StockAvailable = 16, StockMinimum = 6, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "T004", CommonName = "Regadera Plástica 5L", ImageUrl = "/images/productos/t004.svg", Category = "Herramientas", StockAvailable = 22, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "A002", CommonName = "Manguera de Riego 15m", ImageUrl = "/images/productos/a002.svg", Category = "Riego", StockAvailable = 24, StockMinimum = 8, CreatedAt = now, UpdatedAt = now },
+            new ProductPlant { Id = Guid.NewGuid(), Sku = "A003", CommonName = "Kit Goteros de Riego (x10)", ImageUrl = "/images/productos/a003.svg", Category = "Riego", StockAvailable = 50, StockMinimum = 15, CreatedAt = now, UpdatedAt = now }
         };
 
         // Guard por SKU en vez de guard global: permite ampliar el catálogo en una
@@ -68,6 +68,9 @@ public static class InventoryDbContextSeed
                 }
             }
         }
+
+        // Persistir antes de que SeedPhysicalCatalogAsync lea el catálogo legacy.
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         var nuevos = products.Where(product => !existingSkuSet.Contains(product.Sku)).ToList();
         if (nuevos.Count > 0)
@@ -206,6 +209,28 @@ public static class InventoryDbContextSeed
                 tipo == TipoInsumo.Sustrato || tipo == TipoInsumo.Fertilizante ? "kg" : "unidad",
                 tipo == TipoInsumo.Agroquimico ? hoy.AddMonths(6) : null,
                 product.ImageUrl));
+        }
+
+        // El catálogo físico y el catálogo POS deben usar la misma carpeta de
+        // imágenes, también en bases ya sembradas.
+        var imagenesLegacy = legacy.ToDictionary(product => product.Sku, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var especie in await dbContext.Especies.ToListAsync(cancellationToken))
+        {
+            if (imagenesLegacy.TryGetValue(especie.Sku, out var producto) &&
+                !string.Equals(especie.ImagenUrl, producto.ImageUrl, StringComparison.Ordinal))
+            {
+                especie.ImagenUrl = producto.ImageUrl;
+            }
+        }
+
+        foreach (var insumo in await dbContext.ProductosInsumo.ToListAsync(cancellationToken))
+        {
+            if (imagenesLegacy.TryGetValue(insumo.Sku, out var producto) &&
+                !string.Equals(insumo.ImagenUrl, producto.ImageUrl, StringComparison.Ordinal))
+            {
+                insumo.ImagenUrl = producto.ImageUrl;
+            }
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

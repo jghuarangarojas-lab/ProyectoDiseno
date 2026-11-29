@@ -7,5 +7,7 @@ public class JwtSettings
     public string Issuer { get; set; } = string.Empty;
     public string Audience { get; set; } = string.Empty;
     public string SecretKey { get; set; } = string.Empty;
-    public int ExpirationMinutes { get; set; } = 480; // 8 horas
+    // Vigencia de una hora: la revocación inmediata la resuelve la
+    // introspección de jti contra ms-auth, no la expiración del JWT.
+    public int ExpirationMinutes { get; set; } = 60;
 }

@@ -71,10 +71,8 @@ export const MENU_GROUPS: MenuGroup[] = [
         path: '/inventory',
         roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'],
         children: [
-          { label: 'Lotes de cultivo', path: '/inventory', roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'] },
-          { label: 'Insumos', path: '/inventory/supplies', roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'] },
+          { label: 'Catálogo de Productos', path: '/inventory', roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'] },
           { label: 'Mermas', path: '/inventory/losses', roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'] },
-          { label: 'Catálogo POS', path: '/inventory/catalog', roles: ['ADMIN', 'WAREHOUSE', 'GARDENER'] },
         ],
       },
       {
@@ -84,7 +82,6 @@ export const MENU_GROUPS: MenuGroup[] = [
         children: [
           { label: 'Centro de control', path: '/irrigation', roles: ['ADMIN', 'GARDENER', 'BOTANIST'] },
           { label: 'Bitácora de riegos', path: '/irrigation/historial', roles: ['ADMIN', 'BOTANIST'] },
-          { label: 'Mapa (legado)', path: '/irrigation/legacy', roles: ['ADMIN', 'GARDENER', 'BOTANIST'] },
           { label: 'Configuración', path: '/iot/devices', roles: ['ADMIN', 'BOTANIST'] },
         ],
       },
@@ -98,11 +95,6 @@ export const MENU_GROUPS: MenuGroup[] = [
         path: '/security/users',
         roles: ['ADMIN'],
         children: [
-          {
-            label: 'Roles y permisos',
-            path: '/security/roles',
-            roles: ['ADMIN'],
-          },
           {
             label: 'Auditoría',
             path: '/security/audit',

@@ -110,6 +110,16 @@ export function ReceiptPreviewModal({
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-lg" title="Venta registrada">
       <div className="space-y-4">
+        {venta.estadoVenta === 'PendienteReintentoDelivery' && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <p className="font-semibold">Entrega pendiente</p>
+            <p className="mt-1 text-xs">
+              La venta y el comprobante ya están registrados. El sistema reintentará
+              la orden de entrega automáticamente. {venta.deliveryError}
+            </p>
+          </div>
+        )}
+
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center">
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
             {comprobante ? DOCUMENT_LABEL[comprobante.tipo] : 'Venta'}

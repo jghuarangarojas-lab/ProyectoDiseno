@@ -11,4 +11,7 @@ public class EmailSettings
     public string Password { get; set; } = string.Empty;
     public string From { get; set; } = string.Empty;
     public string FromName { get; set; } = "ms-auth";
+
+    /// <summary>Timeout por operación SMTP. Evita que una recuperación quede colgada.</summary>
+    public int TimeoutSeconds { get; set; } = 4;
 }

@@ -56,6 +56,19 @@ public class AuthController : ControllerBase
         return Ok(profile);
     }
 
+    /// <summary>Actualiza los datos personales del usuario autenticado.</summary>
+    [HttpPatch("me")]
+    [Authorize]
+    [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<UserProfileDto>> UpdateMe(
+        [FromBody] UpdateOwnProfileDto request,
+        CancellationToken cancellationToken)
+    {
+        await _managementService.UpdateOwnProfileAsync(User.GetUserId(), request, cancellationToken);
+        return Ok(await _managementService.GetProfileAsync(User.GetUserId(), cancellationToken));
+    }
+
     /// <summary>Cambia la contraseña del usuario autenticado.</summary>
     [HttpPost("change-password")]
     [Authorize]
@@ -75,7 +88,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto request, CancellationToken cancellationToken)
     {
-        await _authService.ForgotPasswordAsync(request, cancellationToken);
+        await _authService.ForgotPasswordAsync(request, GetClientIp(), cancellationToken);
         return Accepted(new { Message = "Si el correo existe, se envió un código de recuperación." });
     }
 

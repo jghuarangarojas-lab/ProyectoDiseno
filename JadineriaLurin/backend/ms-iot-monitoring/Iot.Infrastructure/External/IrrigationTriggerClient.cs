@@ -46,7 +46,17 @@ public sealed class IrrigationTriggerClient : IIrrigationTriggerClient
 
         if (response.IsSuccessStatusCode)
         {
+            var suppressed = TryReadSuppressed(body);
             var orderId = TryExtractOrderId(body);
+
+            if (suppressed)
+            {
+                _logger.LogInformation(
+                    "Orden automática de riego suprimida para el sector '{Sector}' por gracia tras detención manual",
+                    order.CodigoSector);
+                return new AutomaticIrrigationResult(true, null, null, Suppressed: true);
+            }
+
             _logger.LogInformation(
                 "Orden automática de riego aceptada para el sector '{Sector}' (orden {OrderId})",
                 order.CodigoSector,
@@ -60,6 +70,37 @@ public sealed class IrrigationTriggerClient : IIrrigationTriggerClient
             order.CodigoSector,
             error);
         return new AutomaticIrrigationResult(false, null, error);
+    }
+
+    private static bool TryReadSuppressed(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (document.RootElement.TryGetProperty("estadoOrden", out var state) &&
+                state.ValueKind == JsonValueKind.String &&
+                string.Equals(state.GetString(), "SuprimidaGraciaDetencion", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return document.RootElement.TryGetProperty("suppressed", out var flag) &&
+                   flag.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static Guid? TryExtractOrderId(string body)

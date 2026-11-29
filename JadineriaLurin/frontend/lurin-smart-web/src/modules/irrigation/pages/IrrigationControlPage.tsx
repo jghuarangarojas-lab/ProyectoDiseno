@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { iotApi } from '../../iot/services/iotApi';
+import type { DispositivoEsp32Dto } from '../../iot/types/iot.types';
 import { PumpProtectionPanel } from '../components/PumpProtectionPanel';
 import { SectorValveCard } from '../components/SectorValveCard';
+import { SectorValveFormModal } from '../components/SectorValveFormModal';
 import { useIrrigationRealtime } from '../hooks/useIrrigationRealtime';
 import { IrrigationApiError, irrigationApi } from '../services/irrigationApi';
+import { LEYENDA_ESTADOS_SECTOR } from '../utils/irrigationFormat';
 import type {
   PumpConfigUpdateDto,
   PumpStatusDto,
-  SectorCountdownDto,
   SectorRiegoDto,
 } from '../types/irrigation.types';
 
@@ -22,7 +25,8 @@ function errorMessage(error: unknown): string {
 export function IrrigationControlPage() {
   const [sectors, setSectors] = useState<SectorRiegoDto[]>([]);
   const [pump, setPump] = useState<PumpStatusDto | null>(null);
-  const [countdowns, setCountdowns] = useState<Record<string, SectorCountdownDto>>({});
+  const [sensorCodes, setSensorCodes] = useState<Record<string, string>>({});
+  const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newSector, setNewSector] = useState({
     codigoSector: '',
@@ -32,12 +36,24 @@ export function IrrigationControlPage() {
 
   const load = useCallback(async () => {
     try {
-      const [sectorList, pumpStatus] = await Promise.all([
+      const [sectorList, pumpStatus, devices] = await Promise.all([
         irrigationApi.getSectors(),
         irrigationApi.getPump(),
+        iotApi.getDevices().catch(() => {
+          toast.error('No se pudo cargar el código de los sensores ESP.');
+          return [] as DispositivoEsp32Dto[];
+        }),
       ]);
       setSectors(sectorList);
       setPump(pumpStatus);
+      setSensorCodes(
+        devices.reduce<Record<string, string>>((codes, device) => {
+          if (device.codigoSector) {
+            codes[device.codigoSector] = device.codigoNodo;
+          }
+          return codes;
+        }, {}),
+      );
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -49,10 +65,6 @@ export function IrrigationControlPage() {
 
   const realtime = useIrrigationRealtime({
     onCountdown: (countdown) => {
-      setCountdowns((previous) => ({
-        ...previous,
-        [countdown.codigoSector]: countdown,
-      }));
       setSectors((previous) =>
         previous.map((sector) =>
           sector.codigoSector === countdown.codigoSector
@@ -180,6 +192,8 @@ export function IrrigationControlPage() {
     }
   };
 
+  const selectedSector = sectors.find((sector) => sector.id === selectedSectorId) ?? null;
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -244,27 +258,55 @@ export function IrrigationControlPage() {
       </section>
 
       <div>
-        <h2 className="mb-3 text-lg font-bold text-slate-900">Electroválvulas por sector</h2>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Electroválvulas por sector</h2>
+            <p className="text-xs text-slate-500">
+              Mosaicos ESP × sector. Pasa el cursor y haz clic para abrir el formulario de riego.
+            </p>
+          </div>
+        </div>
+
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-sm">
+          <span className="font-bold uppercase tracking-wide text-slate-500">Leyenda</span>
+          {LEYENDA_ESTADOS_SECTOR.map((estado) => (
+            <span key={estado.label} className="inline-flex items-center gap-1.5">
+              <span className={`h-2.5 w-2.5 rounded-full ${estado.dot}`} />
+              {estado.label}
+            </span>
+          ))}
+        </div>
+
         {sectors.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
             No hay sectores registrados. Registra uno para comenzar.
           </p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {sectors.map((sector) => (
               <SectorValveCard
                 key={sector.id}
                 sector={sector}
-                countdown={countdowns[sector.codigoSector]}
-                busy={busy === sector.id}
-                onActivate={(duracion) => handleActivate(sector, duracion)}
-                onStop={() => handleStop(sector)}
-                onToggleLock={(bloquear) => handleToggleLock(sector, bloquear)}
+                sensorCode={sensorCodes[sector.codigoSector]}
+                onSelect={() => setSelectedSectorId(sector.id)}
               />
             ))}
           </div>
         )}
       </div>
+
+      {selectedSector && (
+        <SectorValveFormModal
+          sector={selectedSector}
+          sensorCode={sensorCodes[selectedSector.codigoSector]}
+          maxSeconds={pump?.maxDuracionContinuaSegundos ?? 600}
+          busy={busy === selectedSector.id}
+          onActivate={(duracion) => handleActivate(selectedSector, duracion)}
+          onStop={() => handleStop(selectedSector)}
+          onToggleLock={(bloquear) => handleToggleLock(selectedSector, bloquear)}
+          onClose={() => setSelectedSectorId(null)}
+        />
+      )}
     </div>
   );
 }

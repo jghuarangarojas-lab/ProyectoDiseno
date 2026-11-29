@@ -4,6 +4,8 @@ import { createHttpClient } from '../../../lib/httpClient';
 import type {
   ActualizarUmbralRequest,
   CrearDispositivoRequest,
+  DeviceAlert,
+  ResolveAlertRequest,
   DispositivoEsp32Dto,
   FiltrosDispositivo,
   LecturaTelemetricaDto,
@@ -124,6 +126,27 @@ export const iotApi = {
     return client
       .put<ReglaUmbralSectorDto>(
         `/thresholds/${encodeURIComponent(sectorId)}`,
+        payload,
+      )
+      .then((response) => response.data);
+  },
+
+  getAlerts(params: { deviceCode?: string; includeResolved?: boolean } = {}): Promise<DeviceAlert[]> {
+    return client
+      .get<DeviceAlert[]>(`/alerts${query({
+        deviceCode: params.deviceCode,
+        includeResolved:
+          params.includeResolved === undefined
+            ? undefined
+            : String(params.includeResolved),
+      })}`)
+      .then((response) => response.data);
+  },
+
+  resolveAlert(alertId: string, payload: ResolveAlertRequest = {}): Promise<DeviceAlert> {
+    return client
+      .put<DeviceAlert>(
+        `/alerts/${encodeURIComponent(alertId)}/resolve`,
         payload,
       )
       .then((response) => response.data);

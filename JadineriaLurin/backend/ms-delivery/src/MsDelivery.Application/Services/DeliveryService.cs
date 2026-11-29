@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MsDelivery.Application.Abstractions;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
+using MsDelivery.Application.Validation;
 using MsDelivery.Domain.Abstractions;
 using MsDelivery.Domain.Entities;
 using MsDelivery.Domain.Enums;
@@ -20,17 +22,20 @@ public sealed class DeliveryService : IDeliveryService
     private readonly IFileStorageService _fileStorage;
     private readonly IWhatsAppClient _whatsAppClient;
     private readonly ILogger<DeliveryService> _logger;
+    private readonly PodUploadOptions _podUploadOptions;
 
     public DeliveryService(
         IDeliveryRepository repository,
         IFileStorageService fileStorage,
         IWhatsAppClient whatsAppClient,
-        ILogger<DeliveryService> logger)
+        ILogger<DeliveryService> logger,
+        IOptions<PodUploadOptions>? podUploadOptions = null)
     {
         _repository = repository;
         _fileStorage = fileStorage;
         _whatsAppClient = whatsAppClient;
         _logger = logger;
+        _podUploadOptions = podUploadOptions?.Value ?? new PodUploadOptions();
     }
 
     public async Task<DeliveryOrderDto> CreateOrderAsync(
@@ -439,6 +444,15 @@ public sealed class DeliveryService : IDeliveryService
 
         if (content.CanSeek && content.Length > MaxFileBytes)
             throw new DomainException($"El {fileDescription} supera el tamaño máximo de 10 MB.");
+
+        // El controlador ya valida los magic bytes; esta es la barrera del
+        // servicio para llamadas internas o desde otros hosts.
+        var imagenError = PodUploadValidator.ValidateImage(content, _podUploadOptions, fileDescription);
+        if (imagenError is not null)
+            throw new DomainException(imagenError);
+
+        if (content.CanSeek)
+            content.Position = 0;
 
         return await _fileStorage.SaveAsync(content, fileName, folder, cancellationToken);
     }

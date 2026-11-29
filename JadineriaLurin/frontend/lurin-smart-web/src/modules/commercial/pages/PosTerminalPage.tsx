@@ -14,6 +14,7 @@ import {
   CATEGORY_STYLES,
   categoryStyle,
   calculateCartTotals,
+  createIdempotencyKey,
   formatDateTime,
   money,
   normalizeSearchText,
@@ -50,6 +51,11 @@ export function PosTerminalPage() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [receipt, setReceipt] = useState<VentaDetail | null>(null);
+
+  // La clave permanece estable mientras el carrito no cambie: un doble clic o
+  // un reintento de red reutiliza la misma venta en el backend.
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const cartSignatureRef = useRef<string | null>(null);
 
   const loadCaja = useCallback(async () => {
     setIsCajaLoading(true);
@@ -109,6 +115,28 @@ export function PosTerminalPage() {
       ),
     [cart, tipoVenta, wholesaleMinimumQuantity, wholesaleDiscountPercent],
   );
+
+  const cartSignature = useMemo(
+    () =>
+      JSON.stringify(
+        cart.map((line) => [line.product.productoId, line.quantity]),
+      ),
+    [cart],
+  );
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      idempotencyKeyRef.current = null;
+      cartSignatureRef.current = null;
+      return;
+    }
+
+    // Cambiar el carrito define un nuevo intento; hasta entonces la clave es fija.
+    if (cartSignatureRef.current !== cartSignature) {
+      cartSignatureRef.current = cartSignature;
+      idempotencyKeyRef.current = createIdempotencyKey();
+    }
+  }, [cart.length, cartSignature]);
 
   const addProduct = useCallback(
     (product: CatalogProduct) => {
@@ -182,8 +210,10 @@ export function PosTerminalPage() {
     setCart((current) => current.filter((line) => line.product.productoId !== productId));
   }, []);
 
+  const isCajaOpen = caja !== null && caja.estado === 'Abierta';
+
   const openCheckout = useCallback(() => {
-    if (!caja) {
+    if (!isCajaOpen) {
       toast.error('Abre un turno de caja antes de cobrar.');
       return;
     }
@@ -192,7 +222,7 @@ export function PosTerminalPage() {
       return;
     }
     setIsCheckoutOpen(true);
-  }, [caja, cart.length]);
+  }, [isCajaOpen, cart.length]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -259,6 +289,10 @@ export function PosTerminalPage() {
   const handleConfirmSale = async (payload: CheckoutPayload) => {
     if (!caja) return;
 
+    const idempotencyKey =
+      idempotencyKeyRef.current ?? createIdempotencyKey();
+    idempotencyKeyRef.current = idempotencyKey;
+
     setIsProcessing(true);
     try {
       const venta = await commercialApi.createSale({
@@ -283,12 +317,25 @@ export function PosTerminalPage() {
           cantidad: line.quantity,
           precioUnitario: unitPriceFor(line.product, tipoVenta),
         })),
-      });
+      }, idempotencyKey);
+
+      // La clave se limpia sólo tras éxito: si falla la red, el reintento usa
+      // la misma clave y el backend devuelve la venta ya creada.
+      idempotencyKeyRef.current = null;
+      cartSignatureRef.current = null;
 
       setIsCheckoutOpen(false);
       setCart([]);
       setReceipt(venta);
-      toast.success(`Venta ${venta.codigoVenta} registrada.`);
+
+      if (venta.estadoVenta === 'PendienteReintentoDelivery') {
+        toast(
+          `Venta ${venta.codigoVenta} registrada, pero la entrega quedó pendiente. Se reintentará automáticamente.`,
+          { icon: '⚠️' },
+        );
+      } else {
+        toast.success(`Venta ${venta.codigoVenta} registrada.`);
+      }
 
       void loadCatalog();
       void loadCaja();
@@ -314,8 +361,6 @@ export function PosTerminalPage() {
     setCategory(ALL_CATEGORIES);
     searchRef.current?.focus();
   };
-
-  const isCajaOpen = caja !== null && caja.estado === 'Abierta';
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6">

@@ -23,7 +23,7 @@ public sealed class InventoryRepository : IInventoryRepository
 
     public Task<ProductPlant?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default) =>
         _dbContext.ProductPlants
-            .FirstOrDefaultAsync(p => p.Sku == sku, cancellationToken);
+            .FirstOrDefaultAsync(p => EF.Functions.ILike(p.Sku, sku), cancellationToken);
 
     public async Task<IReadOnlyList<ProductPlant>> SearchAsync(
         string? name,
@@ -64,6 +64,12 @@ public sealed class InventoryRepository : IInventoryRepository
             .OrderBy(p => p.StockAvailable / p.StockMinimum)
             .ThenBy(p => p.CommonName)
             .ToListAsync(cancellationToken);
+
+    public Task AddProductAsync(ProductPlant product, CancellationToken cancellationToken = default)
+    {
+        _dbContext.ProductPlants.Add(product);
+        return Task.CompletedTask;
+    }
 
     public Task AddEntryAsync(InventoryEntry entry, CancellationToken cancellationToken = default) =>
         _dbContext.InventoryEntries.AddAsync(entry, cancellationToken).AsTask();

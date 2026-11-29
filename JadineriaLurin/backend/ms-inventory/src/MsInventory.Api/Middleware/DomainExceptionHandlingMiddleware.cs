@@ -29,14 +29,20 @@ public sealed class DomainExceptionHandlingMiddleware
 
     private async Task HandleAsync(HttpContext context, Exception exception)
     {
-        var (statusCode, title) = exception switch
+        var (statusCode, title, detail) = exception switch
         {
-            ProductNotFoundException => (StatusCodes.Status404NotFound, "Producto no encontrado"),
-            InventoryEntityNotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado"),
-            InsufficientStockException => (StatusCodes.Status409Conflict, "Stock insuficiente"),
-            DomainException => (StatusCodes.Status400BadRequest, "Error de negocio"),
-            InvalidOperationException => (StatusCodes.Status400BadRequest, "Solicitud inválida"),
-            _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
+            ProductNotFoundException => (StatusCodes.Status404NotFound, "Producto no encontrado", exception.Message),
+            InventoryEntityNotFoundException => (StatusCodes.Status404NotFound, "Recurso no encontrado", exception.Message),
+            InsufficientStockException => (StatusCodes.Status409Conflict, "Stock insuficiente", exception.Message),
+            // RequestSizeLimit lanza 413 antes del controller; lo convertimos en
+            // 400 con mensaje claro para los archivos demasiado grandes.
+            BadHttpRequestException => (
+                StatusCodes.Status400BadRequest,
+                "Solicitud inválida o demasiado grande",
+                "La solicitud excede el tamaño permitido o el cuerpo no es válido."),
+            DomainException => (StatusCodes.Status400BadRequest, "Error de negocio", exception.Message),
+            InvalidOperationException => (StatusCodes.Status400BadRequest, "Solicitud inválida", exception.Message),
+            _ => (StatusCodes.Status500InternalServerError, "Error interno del servidor", exception.Message)
         };
 
         if (statusCode == StatusCodes.Status500InternalServerError)
@@ -55,7 +61,7 @@ public sealed class DomainExceptionHandlingMiddleware
         {
             Status = statusCode,
             Title = title,
-            Detail = exception.Message,
+            Detail = detail,
             Instance = context.Request.Path
         };
 

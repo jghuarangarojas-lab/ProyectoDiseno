@@ -6,7 +6,6 @@ using MsInventory.Application.Interfaces;
 namespace MsInventory.Api.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/inventory/supplies")]
 [Produces("application/json")]
 public sealed class SuppliesController : ControllerBase
@@ -19,6 +18,7 @@ public sealed class SuppliesController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<ProductoInsumoDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSupplies(
         [FromQuery] string? tipoInsumo,
@@ -29,6 +29,7 @@ public sealed class SuppliesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<ProductoInsumoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateSupply([FromBody] CreateProductoInsumoDto request, CancellationToken cancellationToken)
@@ -38,6 +39,7 @@ public sealed class SuppliesController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/restock")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<ProductoInsumoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

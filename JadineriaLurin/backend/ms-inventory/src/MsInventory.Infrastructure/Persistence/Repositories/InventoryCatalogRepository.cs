@@ -58,6 +58,13 @@ public sealed class InventoryCatalogRepository : IInventoryCatalogRepository
     public Task<EspecieVegetal?> GetEspecieByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         _db.Especies.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public Task<Guid?> GetEspecieIdByProductIdAsync(Guid productoId, CancellationToken cancellationToken = default) =>
+        (from p in _db.ProductPlants.AsNoTracking()
+         join e in _db.Especies.AsNoTracking() on p.Sku equals e.Sku
+         where p.Id == productoId
+         select (Guid?)e.Id)
+        .FirstOrDefaultAsync(cancellationToken);
+
     public Task AddEspecieAsync(EspecieVegetal especie, CancellationToken cancellationToken = default) =>
         _db.Especies.AddAsync(especie, cancellationToken).AsTask();
 
@@ -111,6 +118,16 @@ public sealed class InventoryCatalogRepository : IInventoryCatalogRepository
             .ThenBy(l => l.CantidadActual)
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>Compensación: el lote exacto puede estar Agotado tras el descuento.</summary>
+    public Task<LoteCultivo?> GetLoteByCodigoParaReintegroAsync(
+        string codigoLote,
+        Guid especieId,
+        CancellationToken cancellationToken = default) =>
+        _db.Lotes
+            .FirstOrDefaultAsync(l =>
+                l.CodigoLote == codigoLote.Trim() && l.EspecieId == especieId,
+                cancellationToken);
 
     public Task AddLoteAsync(LoteCultivo lote, CancellationToken cancellationToken = default) =>
         _db.Lotes.AddAsync(lote, cancellationToken).AsTask();

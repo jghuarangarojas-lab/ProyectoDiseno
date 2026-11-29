@@ -9,7 +9,8 @@ public sealed record AutomaticIrrigationOrder(
 public sealed record AutomaticIrrigationResult(
     bool Succeeded,
     Guid? OrdenRiegoId,
-    string? Error);
+    string? Error,
+    bool Suppressed = false);
 
 /// <summary>
 /// Disparo síncrono hacia ms-irrigation cuando se cumple la regla de 3 lecturas.

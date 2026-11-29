@@ -11,6 +11,13 @@ export type EstadoSunat =
   | 'Rechazado'
   | 'EnContingencia';
 
+/** Estado lógico de la venta (se reconstruye desde el outbox del backend). */
+export type EstadoVenta =
+  | 'Confirmada'
+  | 'PendienteReintentoDelivery'
+  | 'Compensada'
+  | 'Fallida';
+
 export interface CajaTurno {
   id: string;
   cajeroId: string;
@@ -141,6 +148,17 @@ export interface VentaSummary {
   numeroCorrelativo: number | null;
   numeroComprobante: string | null;
   estadoSunat: EstadoSunat | null;
+  estadoVenta?: EstadoVenta;
+}
+
+/** Venta con orden de entrega pendiente (outbox JSON del backend). */
+export interface PendingDelivery {
+  ventaId: string;
+  codigoVenta: string;
+  estadoVenta: EstadoVenta;
+  deliveryError: string | null;
+  attempts: number;
+  nextAttemptAtUtc: string;
 }
 
 export interface VentaDetail {
@@ -166,6 +184,8 @@ export interface VentaDetail {
   comprobante: Comprobante | null;
   deliveryOrderId: string | null;
   deliveryError: string | null;
+  estadoVenta: EstadoVenta;
+  deliveryRetryAttempts: number;
 }
 
 export interface SalesQuery {

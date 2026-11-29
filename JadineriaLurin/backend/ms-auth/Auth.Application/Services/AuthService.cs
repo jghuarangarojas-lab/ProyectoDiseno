@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Common.Models;
 using Auth.Application.DTOs;
@@ -126,11 +125,15 @@ public class AuthService : IAuthService
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task ForgotPasswordAsync(ForgotPasswordRequestDto request, CancellationToken cancellationToken = default)
+    public async Task ForgotPasswordAsync(
+        ForgotPasswordRequestDto request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
         var user = await _dbContext.Users
+            .Include(u => u.TokensRecuperacion)
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail && u.IsActive, cancellationToken);
 
         // Por seguridad no se revela si el correo existe o no.
@@ -139,10 +142,10 @@ public class AuthService : IAuthService
             return;
         }
 
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(64)).ToLowerInvariant();
+        var token = TokenRecuperacion.GenerarToken();
         var expiresAtUtc = DateTime.UtcNow.AddMinutes(RecoveryTokenValidityMinutes);
 
-        _dbContext.PasswordRecoveryTokens.Add(PasswordRecoveryToken.Create(user.Id, token, expiresAtUtc));
+        var recoveryToken = user.GenerarTokenRecuperacion(token, expiresAtUtc, ipAddress);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         var resetUrl = $"{_frontendSettings.ResetPasswordUrl}?token={token}";
@@ -157,11 +160,29 @@ public class AuthService : IAuthService
             <p>Este enlace vence en {RecoveryTokenValidityMinutes} minutos. Si no solicitaste este cambio, ignora este correo.</p>
             """;
 
-        await _emailSender.SendAsync(
-            user.Email,
-            "Recuperación de contraseña - Jardinería Lurín",
-            body,
-            cancellationToken);
+        try
+        {
+            await _emailSender.SendAsync(
+                user.Email,
+                "Recuperación de contraseña - Jardinería Lurín",
+                body,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // El correo es la única entrega del token: si falla, el token no
+            // debe quedar utilizable en la BD. Se guarda con token de cancelación
+            // propio para que el rollback no dependa del request cancelado.
+            _dbContext.TokensRecuperacion.Remove(recoveryToken);
+            user.TokensRecuperacion.Remove(recoveryToken);
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
+            throw new EmailDeliveryUnavailableException(ex);
+        }
+
+        // Sólo ahora se invalidan los enlaces anteriores: un SMTP caído no debe
+        // dejar sin recuperación al usuario que ya tenía un correo válido.
+        user.ConfirmarEnvioRecuperacion(recoveryToken);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequestDto request, CancellationToken cancellationToken = default)
@@ -171,18 +192,20 @@ public class AuthService : IAuthService
             throw new DomainException("La nueva contraseña debe tener al menos 8 caracteres.");
         }
 
-        var recovery = await _dbContext.PasswordRecoveryTokens
-            .Include(t => t.User)
-            .FirstOrDefaultAsync(t => t.Token == request.Token, cancellationToken);
+        var tokenHash = TokenRecuperacion.HashToken(request.Token);
 
-        if (recovery is null || !recovery.IsValid)
+        var recovery = await _dbContext.TokensRecuperacion
+            .Include(t => t.Usuario)
+                .ThenInclude(u => u.TokensRecuperacion)
+            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+
+        if (recovery is null || !recovery.EsValido)
         {
             throw new DomainException("El token de recuperación es inválido o ha expirado.");
         }
 
-        recovery.MarkAsUsed();
-        recovery.User.ChangePassword(BCrypt.Net.BCrypt.HashPassword(request.NewPassword));
-        recovery.User.RestablecerIntentos();
+        var nuevoHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        recovery.Usuario.RestablecerContrasena(nuevoHash, request.Token);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }

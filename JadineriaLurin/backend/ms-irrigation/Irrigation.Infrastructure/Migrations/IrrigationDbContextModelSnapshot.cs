@@ -198,10 +198,22 @@ namespace Irrigation.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_solicitud");
 
+                    b.Property<DateTime?>("FechaSolicitudCierre")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_solicitud_cierre");
+
+                    b.Property<DateTime?>("FechaUltimoIntentoCierre")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultimo_intento_cierre");
+
                     b.Property<decimal?>("HumedadInicial")
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)")
                         .HasColumnName("humedad_inicial");
+
+                    b.Property<int>("IntentosCierre")
+                        .HasColumnType("integer")
+                        .HasColumnName("intentos_cierre");
 
                     b.Property<string>("MotivoCancelacion")
                         .HasMaxLength(256)
@@ -275,6 +287,10 @@ namespace Irrigation.Infrastructure.Migrations
                     b.Property<DateTime?>("FechaInicioRiegoActual")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fecha_inicio_riego_actual");
+
+                    b.Property<DateTime?>("FechaUltimaDetencionManualUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_ultima_detencion_manual_utc");
 
                     b.Property<string>("NombreSector")
                         .IsRequired()

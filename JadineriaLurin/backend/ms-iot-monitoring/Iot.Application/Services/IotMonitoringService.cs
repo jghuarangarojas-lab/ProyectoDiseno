@@ -17,8 +17,6 @@ namespace Iot.Application.Services;
 /// </summary>
 public sealed class IotMonitoringService : IIotMonitoringService
 {
-    public static readonly TimeSpan OfflineThreshold = TimeSpan.FromSeconds(90);
-
     private const int DefaultMinHumidity = 30;
     private const int DefaultMaxHumidity = 70;
     private const decimal DefaultTempAlertaMaxima = 30m;
@@ -29,6 +27,7 @@ public sealed class IotMonitoringService : IIotMonitoringService
     private readonly IReglaUmbralSectorRepository _ruleRepository;
     private readonly IDeviceAlertRepository _alertRepository;
     private readonly IIrrigationTriggerClient _irrigationTrigger;
+    private readonly IIrrigationSectorCatalog _sectorCatalog;
     private readonly IIotRealtimeNotifier _realtimeNotifier;
     private readonly IIotStateNotifier _legacyNotifier;
     private readonly TimeProvider _timeProvider;
@@ -40,6 +39,7 @@ public sealed class IotMonitoringService : IIotMonitoringService
         IReglaUmbralSectorRepository ruleRepository,
         IDeviceAlertRepository alertRepository,
         IIrrigationTriggerClient irrigationTrigger,
+        IIrrigationSectorCatalog sectorCatalog,
         IIotRealtimeNotifier realtimeNotifier,
         IIotStateNotifier legacyNotifier,
         TimeProvider timeProvider,
@@ -50,6 +50,7 @@ public sealed class IotMonitoringService : IIotMonitoringService
         _ruleRepository = ruleRepository;
         _alertRepository = alertRepository;
         _irrigationTrigger = irrigationTrigger;
+        _sectorCatalog = sectorCatalog;
         _realtimeNotifier = realtimeNotifier;
         _legacyNotifier = legacyNotifier;
         _timeProvider = timeProvider;
@@ -116,12 +117,26 @@ public sealed class IotMonitoringService : IIotMonitoringService
             throw new IotApplicationException($"Ya existe un nodo con código '{dto.CodigoNodo}'.");
         }
 
+        // El código legible es la entrada del usuario; el GUID se resuelve contra
+        // el catálogo de riego para no persistir identificadores inventados.
+        var sectorId = dto.SectorId;
+        var catalogSectorId = await _sectorCatalog.ResolveSectorIdAsync(dto.CodigoSector, cancellationToken);
+        if (catalogSectorId.HasValue)
+        {
+            sectorId = catalogSectorId.Value;
+        }
+        else if (sectorId == Guid.Empty)
+        {
+            throw new IotApplicationException(
+                $"No existe un sector de riego con el código '{dto.CodigoSector}'. Créalo en Riego antes de vincular el ESP32.");
+        }
+
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var device = IotDevice.Create(
             dto.CodigoNodo,
             mac,
             dto.CodigoSector,
-            dto.SectorId,
+            sectorId,
             dto.CodigoSector,
             dto.IpLocal,
             utcNow);
@@ -440,9 +455,10 @@ public sealed class IotMonitoringService : IIotMonitoringService
     public async Task MarkOfflineAsync(
         IotDevice device,
         string reason,
+        TimeSpan offlineThreshold,
         CancellationToken cancellationToken = default)
     {
-        if (!device.VerificarTimeoutConexion(OfflineThreshold))
+        if (!device.VerificarTimeoutConexion(offlineThreshold))
         {
             return;
         }
@@ -497,6 +513,14 @@ public sealed class IotMonitoringService : IIotMonitoringService
         {
             _logger.LogError(exception, "No se pudo invocar ms-irrigation para el sector {Sector}", rule.CodigoSector);
             result = new AutomaticIrrigationResult(false, null, exception.Message);
+        }
+
+        if (result.Suppressed)
+        {
+            _logger.LogInformation(
+                "Regla cumplida en {Sector} pero el riego automático está en gracia tras una detención manual. No se abre la válvula.",
+                rule.CodigoSector);
+            return;
         }
 
         if (result.Succeeded)

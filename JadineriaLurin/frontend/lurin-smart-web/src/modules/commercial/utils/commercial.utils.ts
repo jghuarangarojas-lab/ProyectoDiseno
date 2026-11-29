@@ -32,6 +32,14 @@ export const normalizeSearchText = (value: string): string =>
 /** Formatea un monto en soles (S/ 12.50). */
 export const money = (value: number): string => PEN.format(Number.isFinite(value) ? value : 0);
 
+/** Clave estable por intento de cobro: evita ventas duplicadas por doble clic. */
+export const createIdempotencyKey = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
 /** Redondeo monetario a dos decimales, igual que el dominio (.NET AwayFromZero). */
 export const round2 = (value: number): number => {
   const factor = 100;

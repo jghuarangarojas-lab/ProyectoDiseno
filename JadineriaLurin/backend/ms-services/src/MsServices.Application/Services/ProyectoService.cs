@@ -4,6 +4,7 @@ using MsServices.Application.DTOs;
 using MsServices.Application.Interfaces.Services;
 using MsServices.Domain.Abstractions;
 using MsServices.Domain.Entities;
+using MsServices.Application.Validation;
 using MsServices.Domain.Enums;
 using MsServices.Domain.Exceptions;
 
@@ -134,8 +135,15 @@ public sealed class ProyectoService : IProyectoService
             throw new DomainException(
                 $"Extensión de archivo no permitida: '{extension}'. Use: {string.Join(", ", AllowedTechnicalExtensions)}.");
 
-        if (tipoArchivo == TipoArchivo.Render3D && !AllowedImageExtensions.Contains(extension))
+        if (tipoArchivo == TipoArchivo.Render3D && !TechnicalFileValidator.EsImagen(extension))
             throw new DomainException("Los renders 3D deben ser imágenes (png, jpg, jpeg o webp).");
+
+        var contenidoError = TechnicalFileValidator.Validate(content, fileName);
+        if (contenidoError is not null)
+            throw new DomainException(contenidoError);
+
+        if (content.CanSeek)
+            content.Position = 0;
 
         var url = await _storage.SaveAsync(
             content,

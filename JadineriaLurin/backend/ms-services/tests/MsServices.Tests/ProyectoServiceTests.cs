@@ -269,15 +269,29 @@ public sealed class ProyectoServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AddFileAsync_ExeRenombradoPdf_SeRechaza()
+    {
+        var proyecto = await CrearProyectoAsync();
+
+        await Assert.ThrowsAsync<DomainException>(() => _sut.AddFileAsync(
+            proyecto.Id,
+            TipoArchivo.Plano2D,
+            "v1",
+            new MemoryStream(new byte[] { 0x4D, 0x5A, 0x90, 0x00 }),
+            "plano-jardin.pdf"));
+    }
+
+    [Fact]
     public async Task AddFileAsync_ConPlanoValido_LoRegistra()
     {
         var proyecto = await CrearProyectoAsync();
+        var pdf = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4\n% prueba");
 
         var archivo = await _sut.AddFileAsync(
             proyecto.Id,
             TipoArchivo.Plano2D,
             "v1",
-            new MemoryStream(new byte[] { 1, 2, 3, 4 }),
+            new MemoryStream(pdf),
             "plano-jardin.pdf");
 
         Assert.Equal(TipoArchivo.Plano2D, archivo.TipoArchivo);

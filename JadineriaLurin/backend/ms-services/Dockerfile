@@ -6,6 +6,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
+COPY shared/ shared/
 COPY ms-services/ ms-services/
 
 RUN dotnet restore ms-services/src/MsServices.Api/MsServices.Api.csproj

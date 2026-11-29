@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using LurinSmart.Persistence;
 using MsDelivery.Api.Middleware;
 using MsDelivery.Application;
 using MsDelivery.Infrastructure;
@@ -16,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPlatformSecurity(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -71,6 +73,9 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey))
         };
+
+        // Revocación inmediata contra ms-auth (jti + usuario), no sólo expiración.
+        options.UsePlatformTokenValidation();
     });
 
 builder.Services.AddAuthorization();
@@ -86,6 +91,8 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
 var app = builder.Build();
 
 app.UseMiddleware<DomainExceptionHandlingMiddleware>();
+// Debe ir después del middleware de excepciones del servicio: traduce DbException a 503.
+app.UseDatabaseFailover();
 
 if (!app.Environment.IsProduction())
 {
@@ -104,6 +111,7 @@ using (var scope = app.Services.CreateScope())
 
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.UseInternalServiceAuthentication();
 app.UseAuthorization();
 
 var fileStorageOptions = app.Configuration
@@ -125,6 +133,11 @@ app.UseStaticFiles(new StaticFileOptions
     ContentTypeProvider = new FileExtensionContentTypeProvider()
 });
 
+// Liveness usado por el readiness del gateway y por el healthcheck de Compose.
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", service = "ms-delivery" }))
+    .WithTags("Health")
+    .AllowAnonymous();
+
 app.MapGet("/api/delivery/health", () => Results.Ok(new
     {
         status = "healthy",
@@ -134,6 +147,7 @@ app.MapGet("/api/delivery/health", () => Results.Ok(new
     .WithTags("Health")
     .AllowAnonymous();
 
+app.MapDatabaseFailoverHealth();
 app.MapControllers();
 
 app.Run();
@@ -145,5 +159,5 @@ public sealed class JwtOptions
     public string Issuer { get; set; } = "ms-auth";
     public string Audience { get; set; } = "jardineria-lurin";
     public string SecretKey { get; set; } = string.Empty;
-    public int ExpirationMinutes { get; set; } = 480;
+    public int ExpirationMinutes { get; set; } = 15;
 }

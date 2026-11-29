@@ -17,6 +17,7 @@ const normalizeSearchText = (value: string): string =>
 
 interface UseProductSearchOptions {
   pageSize?: number;
+  initialCategory?: string | null;
 }
 
 export interface UseProductSearchResult {
@@ -35,11 +36,11 @@ export function useProductSearch(
   options: UseProductSearchOptions = {},
 ): UseProductSearchResult {
   // El backend permite hasta 100 por página; cubre todo el catálogo sembrado.
-  const { pageSize = 100 } = options;
+  const { pageSize = 100, initialCategory = null } = options;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedTerm, setDebouncedTerm] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);

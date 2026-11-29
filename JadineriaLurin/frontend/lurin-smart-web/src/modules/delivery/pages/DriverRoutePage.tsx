@@ -5,7 +5,7 @@ import { ArrowLeftIcon } from '../../../components/icons';
 import { FailedDeliveryModal } from '../components/FailedDeliveryModal';
 import { PodCaptureModal } from '../components/PodCaptureModal';
 import { VehicleCapacityGauge } from '../components/VehicleCapacityGauge';
-import { deliveryApi, deliveryApiMessage } from '../services/deliveryApi';
+import { deliveryApi, deliveryApiMessage, resolveDeliveryFileUrl } from '../services/deliveryApi';
 import {
   ORDER_STATUS_LABEL,
   ROUTE_STATUS_LABEL,
@@ -289,7 +289,7 @@ export const DriverRoutePage: React.FC = () => {
                           )}
                           {orden.pruebaEntrega && (
                             <a
-                              href={orden.pruebaEntrega.constanciaPdfUrl}
+                              href={resolveDeliveryFileUrl(orden.pruebaEntrega.constanciaPdfUrl)}
                               target="_blank"
                               rel="noreferrer"
                               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"

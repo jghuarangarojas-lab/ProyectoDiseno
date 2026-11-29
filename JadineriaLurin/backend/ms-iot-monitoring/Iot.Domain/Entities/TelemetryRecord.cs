@@ -14,6 +14,9 @@ public class TelemetryRecord
     public const double MinTemperatureCelsius = -10d;
     public const double MaxTemperatureCelsius = 65d;
 
+    /// <summary>Valor centinela usado por algunas sondas cuando falla la lectura.</summary>
+    public const double InvalidSensorReading = -999d;
+
     public Guid Id { get; private set; }
     public Guid DispositivoId { get; private set; }
     public Guid SectorId { get; private set; }
@@ -90,6 +93,18 @@ public class TelemetryRecord
     /// </summary>
     public static bool EsValida(double humedadSuelo, double temperaturaAire, double humedadAire)
     {
+        if (!double.IsFinite(humedadSuelo) || !double.IsFinite(temperaturaAire) || !double.IsFinite(humedadAire))
+        {
+            return false;
+        }
+
+        if (humedadSuelo == InvalidSensorReading ||
+            temperaturaAire == InvalidSensorReading ||
+            humedadAire == InvalidSensorReading)
+        {
+            return false;
+        }
+
         return humedadSuelo >= MinHumidityPercentage && humedadSuelo <= MaxHumidityPercentage &&
                temperaturaAire >= MinTemperatureCelsius && temperaturaAire <= MaxTemperatureCelsius &&
                humedadAire >= MinHumidityPercentage && humedadAire <= MaxHumidityPercentage;
@@ -101,19 +116,22 @@ public class TelemetryRecord
         double humedadAire,
         int nivelBateriaPorcentaje)
     {
-        if (humedadSuelo < MinHumidityPercentage || humedadSuelo > MaxHumidityPercentage)
+        if (!double.IsFinite(humedadSuelo) || humedadSuelo == InvalidSensorReading ||
+            humedadSuelo < MinHumidityPercentage || humedadSuelo > MaxHumidityPercentage)
         {
             throw new IotDomainException(
                 $"La humedad del suelo ({humedadSuelo}%) debe estar entre {MinHumidityPercentage} y {MaxHumidityPercentage}.");
         }
 
-        if (humedadAire < MinHumidityPercentage || humedadAire > MaxHumidityPercentage)
+        if (!double.IsFinite(humedadAire) || humedadAire == InvalidSensorReading ||
+            humedadAire < MinHumidityPercentage || humedadAire > MaxHumidityPercentage)
         {
             throw new IotDomainException(
                 $"La humedad ambiental ({humedadAire}%) debe estar entre {MinHumidityPercentage} y {MaxHumidityPercentage}.");
         }
 
-        if (temperaturaAire < MinTemperatureCelsius || temperaturaAire > MaxTemperatureCelsius)
+        if (!double.IsFinite(temperaturaAire) || temperaturaAire == InvalidSensorReading ||
+            temperaturaAire < MinTemperatureCelsius || temperaturaAire > MaxTemperatureCelsius)
         {
             throw new IotDomainException(
                 $"La temperatura ({temperaturaAire}°C) debe estar entre {MinTemperatureCelsius} y {MaxTemperatureCelsius}.");

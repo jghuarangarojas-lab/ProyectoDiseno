@@ -23,6 +23,9 @@ public sealed class OrdenRiego
     public bool AckCierreRecibido { get; private set; }
     public string? MotivoCancelacion { get; private set; }
     public bool SolicitudCierreEnviada { get; private set; }
+    public DateTime? FechaSolicitudCierre { get; private set; }
+    public DateTime? FechaUltimoIntentoCierre { get; private set; }
+    public int IntentosCierre { get; private set; }
 
     private OrdenRiego()
     {
@@ -84,7 +87,7 @@ public sealed class OrdenRiego
         EstadoOrden = EstadoOrdenRiego.EnEjecucion;
     }
 
-    public void MarcarCierreSolicitado()
+    public void MarcarCierreSolicitado(DateTime utcNow)
     {
         if (EstadoOrden != EstadoOrdenRiego.EnEjecucion)
         {
@@ -93,7 +96,78 @@ public sealed class OrdenRiego
         }
 
         SolicitudCierreEnviada = true;
+        FechaSolicitudCierre = utcNow;
+        FechaUltimoIntentoCierre = utcNow;
+        IntentosCierre = 1;
     }
+
+    /// <summary>
+    /// Decide si corresponde reenviar CLOSE cuando no llegó el ACK. El intento se
+    /// contabiliza antes de publicar para que un broker caído no provoque spam.
+    /// Backoff exponencial acotado: base, 2×base, 4×base (máximo 8×base).
+    /// </summary>
+    public bool ReintentarCierre(DateTime utcNow, int timeoutAckSegundos, int maxIntentos = 3)
+    {
+        if (EstadoOrden != EstadoOrdenRiego.EnEjecucion ||
+            !SolicitudCierreEnviada ||
+            AckCierreRecibido ||
+            FechaUltimoIntentoCierre is null ||
+            IntentosCierre >= maxIntentos)
+        {
+            return false;
+        }
+
+        var baseSeconds = Math.Max(1, timeoutAckSegundos);
+        var factor = 1 << Math.Min(Math.Max(0, IntentosCierre - 1), 3);
+        var backoff = TimeSpan.FromSeconds(baseSeconds * factor);
+
+        if (utcNow - FechaUltimoIntentoCierre.Value < backoff)
+        {
+            return false;
+        }
+
+        FechaUltimoIntentoCierre = utcNow;
+        IntentosCierre++;
+        return true;
+    }
+
+    /// <summary>
+    /// Solicita cierre inmediato por emergencia o reconciliación sin descartar la
+    /// orden: el estado se mantiene hasta que llegue el ACK o se agoten reintentos.
+    /// </summary>
+    public void SolicitarCierreEmergencia(DateTime utcNow, string motivo)
+    {
+        if (EstadoOrden is not (EstadoOrdenRiego.PendienteAck or EstadoOrdenRiego.EnEjecucion))
+        {
+            return;
+        }
+
+        SolicitudCierreEnviada = true;
+        FechaSolicitudCierre ??= utcNow;
+        FechaUltimoIntentoCierre = utcNow;
+        IntentosCierre = Math.Max(1, IntentosCierre);
+        MotivoCancelacion = Truncar(motivo, 256);
+    }
+
+    /// <summary>
+    /// Deja la orden reintentable cuando falló la publicación del CLOSE. El
+    /// watchdog reenviará en el siguiente ciclo sin duplicar el contador inicial.
+    /// </summary>
+    public void RegistrarFalloPublicacionCierre(DateTime utcNow, int timeoutAckSegundos)
+    {
+        if (!SolicitudCierreEnviada || AckCierreRecibido)
+        {
+            return;
+        }
+
+        FechaUltimoIntentoCierre = utcNow.AddSeconds(-(Math.Max(1, timeoutAckSegundos) + 1));
+    }
+
+    public bool AgotoReintentosCierre(int maxIntentos = 3) =>
+        SolicitudCierreEnviada && !AckCierreRecibido && IntentosCierre >= maxIntentos;
+
+    public void MarcarFalloCierre(DateTime utcNow, string motivo) =>
+        MarcarTimeoutAck(utcNow, motivo);
 
     public void ConfirmarCierre(DateTime utcNow)
     {

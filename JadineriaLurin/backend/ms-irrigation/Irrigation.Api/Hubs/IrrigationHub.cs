@@ -1,7 +1,10 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Irrigation.Api.Hubs;
 
+[Authorize(Policy = "irrigation.read")]
 public sealed class IrrigationHub : Hub
 {
     public const string DashboardGroup = "dashboard";
@@ -53,7 +56,23 @@ public sealed class IrrigationHub : Hub
             throw new HubException("CodigoSector es obligatorio para suscribirse al sector.");
         }
 
-        return Groups.AddToGroupAsync(Context.ConnectionId, SectorGroup(codigoSector));
+        var normalizado = codigoSector.Trim().ToUpperInvariant();
+        var permitidos = Context.User?.FindAll("sector")
+            .Select(claim => claim.Value.Trim().ToUpperInvariant())
+            .Where(value => value.Length > 0)
+            .ToArray() ?? [];
+
+        // Cuando el token declara sectores, la suscripción queda limitada a ellos.
+        // ADMIN mantiene acceso global; si no hay claims de sector se aplica la
+        // policy global irrigation.read.
+        if (permitidos.Length > 0 &&
+            !Context.User!.IsInRole("ADMIN") &&
+            !permitidos.Contains(normalizado))
+        {
+            throw new HubException("El usuario no tiene acceso a este sector.");
+        }
+
+        return Groups.AddToGroupAsync(Context.ConnectionId, SectorGroup(normalizado));
     }
 
     public Task LeaveSector(string codigoSector)

@@ -104,6 +104,13 @@ public static class DbInitializer
 
         await context.SaveChangesAsync();
 
+        // La matriz es configurable desde la UI: sembrar sólo una vez evita que un
+        // permiso desmarcado deliberadamente reaparezca en cada reinicio.
+        if (existingLinks.Count > 0)
+        {
+            return;
+        }
+
         foreach (var role in roles)
         {
             if (!RolePermissionPattern.TryGetValue(role.Name, out var codes))

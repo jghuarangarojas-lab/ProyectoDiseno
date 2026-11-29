@@ -84,6 +84,15 @@ export interface ProductSearchParams {
   pageSize?: number;
 }
 
+export interface CreateProductPayload {
+  sku: string;
+  commonName: string;
+  category: string;
+  imageUrl?: string | null;
+  stockAvailable: number;
+  stockMinimum: number;
+}
+
 export interface MermaReasonOption {
   code: string;
   label: string;

@@ -107,6 +107,108 @@ public sealed class InventoryHttpClient : IInventoryClient
             detail ?? $"ms-inventory rechazó el descuento de stock (HTTP {(int)response.StatusCode}).");
     }
 
+    public async Task<IReadOnlyList<InventoryStockLineResult>> DeductStockBatchAsync(
+        Guid ventaId,
+        IReadOnlyList<InventoryStockItem> items,
+        string? concurrencyToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+            throw new IntegrationException("El lote de descuento de stock está vacío.");
+
+        // Contrato de ms-inventory: DeductStockBatchDto { ventaId, items[],
+        // concurrencyToken }. El token xmin se valida con UPDATE condicional.
+        var payload = new
+        {
+            ventaId,
+            concurrencyToken,
+            items = items.Select(item => new
+            {
+                productoId = item.ProductoId,
+                tipoItem = item.TipoItem,
+                cantidad = item.Cantidad
+            }).ToList()
+        };
+
+        using var response = await PostBatchAsync(
+            "api/inventory/stock/deduct",
+            payload,
+            "descontar el stock por lote",
+            cancellationToken);
+
+        var body = await response.Content.ReadFromJsonAsync<BatchResultResponse>(JsonOptions, cancellationToken);
+        return (body?.Items ?? []).Select(item => new InventoryStockLineResult(
+            item.ProductoId,
+            item.TipoItem,
+            item.Cantidad,
+            item.CodigoLote,
+            item.ConcurrencyToken)).ToList();
+    }
+
+    public async Task ReleaseStockAsync(
+        Guid ventaId,
+        IReadOnlyList<InventoryStockItem> items,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0)
+            throw new IntegrationException("El lote de compensación de stock está vacío.");
+
+        // Mismo lote/cantidades que se descontaron (ReleaseStockBatchDto).
+        // codigoLote permite reintegrar al lote exacto, aunque haya quedado Agotado.
+        var payload = new
+        {
+            ventaId,
+            items = items.Select(item => new
+            {
+                productoId = item.ProductoId,
+                tipoItem = item.TipoItem,
+                cantidad = item.Cantidad,
+                codigoLote = item.CodigoLote
+            }).ToList()
+        };
+
+        await PostBatchAsync(
+            "api/inventory/stock/release",
+            payload,
+            "compensar el stock descontado",
+            cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> PostBatchAsync(
+        string path,
+        object payload,
+        string operacion,
+        CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.PostAsJsonAsync(path, payload, JsonOptions, cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new IntegrationException(
+                $"No se pudo comunicar con ms-inventory para {operacion}.", ex);
+        }
+
+        if (response.IsSuccessStatusCode)
+            return response;
+
+        var detail = await ReadProblemDetailAsync(response, cancellationToken);
+
+        if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+            throw new IntegrationException(detail ?? $"ms-inventory rechazó la solicitud para {operacion}.");
+
+        _logger.LogError(
+            "ms-inventory respondió {StatusCode} al intentar {Operacion}: {Detail}",
+            (int)response.StatusCode, operacion, detail);
+
+        throw new IntegrationException(
+            detail ?? $"ms-inventory rechazó la solicitud para {operacion} (HTTP {(int)response.StatusCode}).");
+    }
+
     private static async Task<string?> ReadProblemDetailAsync(
         HttpResponseMessage response,
         CancellationToken cancellationToken)
@@ -131,6 +233,15 @@ public sealed class InventoryHttpClient : IInventoryClient
 
         return null;
     }
+
+    private sealed record BatchResultResponse(IReadOnlyList<BatchItemResponse> Items);
+
+    private sealed record BatchItemResponse(
+        Guid ProductoId,
+        string TipoItem,
+        decimal Cantidad,
+        string? CodigoLote,
+        string? ConcurrencyToken);
 
     private sealed record ProductResponse(
         Guid Id,

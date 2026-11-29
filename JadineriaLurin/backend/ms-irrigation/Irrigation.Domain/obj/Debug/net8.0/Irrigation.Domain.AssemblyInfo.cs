@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Irrigation.Domain")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7262722175747347590320df60581f23c42809f8")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2855b9d54d46bb2da1fc5b24740630e6168f6eca")]
 [assembly: System.Reflection.AssemblyProductAttribute("Irrigation.Domain")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Irrigation.Domain")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

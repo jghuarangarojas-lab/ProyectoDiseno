@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.Configure<FrontendSettings>(configuration.GetSection(FrontendSettings.SectionName));
 
         services.AddDatabaseFailover(configuration);
+        services.AddRedisRevocationStore(configuration);
 
         services.AddDbContext<AuthDbContext>((provider, options) =>
             options.UseNpgsql(
@@ -30,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthDbContext>(provider => provider.GetRequiredService<AuthDbContext>());
         services.AddScoped<IJwtProvider, JwtProvider>();
         services.AddScoped<IEmailSender, EmailSender>();
+        services.AddSingleton<IRevocationCache, RevocationCache>();
 
         return services;
     }

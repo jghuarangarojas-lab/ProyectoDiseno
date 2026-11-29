@@ -91,6 +91,10 @@ namespace MsCommercial.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("cdr_response");
 
+                    b.Property<string>("ContingenciaMotivo")
+                        .HasColumnType("text")
+                        .HasColumnName("contingency_reason");
+
                     b.Property<string>("EstadoSunat")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -100,6 +104,10 @@ namespace MsCommercial.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("FechaEmision")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("issued_at");
+
+                    b.Property<DateTime?>("NextSunatRetryAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_sunat_retry_at");
 
                     b.Property<int>("NumeroCorrelativo")
                         .HasColumnType("integer")
@@ -121,6 +129,10 @@ namespace MsCommercial.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("series");
+
+                    b.Property<int>("SunatRetryAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("sunat_retry_attempts");
 
                     b.Property<string>("Tipo")
                         .IsRequired()
@@ -216,6 +228,63 @@ namespace MsCommercial.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_sale_items_venta_id");
 
                     b.ToTable("sale_items", "commercial");
+                });
+
+            modelBuilder.Entity("MsCommercial.Application.Abstractions.PendingDeliveryRecord", b =>
+                {
+                    b.Property<Guid>("VentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("DeliveryError")
+                        .HasColumnType("text")
+                        .HasColumnName("delivery_error");
+
+                    b.Property<Guid?>("DeliveryOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_order_id");
+
+                    b.Property<string>("DeliveryRequest")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("delivery_request");
+
+                    b.Property<string>("EstadoVenta")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sale_status");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("PayloadHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_hash");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("VentaId")
+                        .HasName("pk_idempotency_receipts");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_idempotency_receipts_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.ToTable("idempotency_receipts", "commercial");
                 });
 
             modelBuilder.Entity("MsCommercial.Domain.Entities.SerieCorrelativo", b =>

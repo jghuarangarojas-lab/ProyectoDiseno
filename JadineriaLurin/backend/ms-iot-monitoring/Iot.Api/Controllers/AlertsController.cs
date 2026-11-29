@@ -1,11 +1,13 @@
 using Iot.Application.DTOs.Requests;
 using Iot.Application.DTOs.Responses;
 using Iot.Application.Interfaces.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Iot.Api.Controllers;
 
 [ApiController]
+[Authorize(Policy = "iot.read")]
 [Route("api/alerts")]
 [Produces("application/json")]
 public class AlertsController : ControllerBase
@@ -28,6 +30,7 @@ public class AlertsController : ControllerBase
         return Ok(alerts);
     }
 
+    [Authorize(Policy = "iot.write")]
     [HttpPut("{id:guid}/resolve")]
     [ProducesResponseType(typeof(DeviceAlertDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]

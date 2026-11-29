@@ -208,13 +208,16 @@ export const DispatchPlannerPage: React.FC = () => {
   };
 
   const ventaCodigo = (ventaId: string): string =>
-    ventas.find((venta) => venta.id === ventaId)?.codigoVenta ??
-    `OD-${ventaId.slice(0, 8).toUpperCase()}`;
+    ventas.find((venta) => venta.id === ventaId)?.codigoVenta ?? 'Venta no disponible';
 
   const handleCrearOrden = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!saleForm.saleId.trim() || !saleForm.address.trim() || !saleForm.phone.trim()) {
       toast.error('Selecciona una venta e indica el teléfono y la dirección de entrega.');
+      return;
+    }
+    if (!ventas.some((venta) => venta.id === saleForm.saleId.trim())) {
+      toast.error('Selecciona una venta válida de la lista.');
       return;
     }
     if (creandoOrden) return;

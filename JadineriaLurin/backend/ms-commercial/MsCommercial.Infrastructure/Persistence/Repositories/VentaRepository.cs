@@ -24,6 +24,17 @@ public sealed class VentaRepository : IVentaRepository
             .Include(venta => venta.Comprobante)
             .FirstOrDefaultAsync(venta => venta.Id == id, cancellationToken);
 
+    public Task<Venta?> GetByCodigoAsync(string codigoVenta, CancellationToken cancellationToken = default) =>
+        // Sin tracking: tras un rollback el DbContext todavía rastrea la venta
+        // perdedora como Added y el identity map devolvería la fila equivocada.
+        _dbContext.Ventas
+            .AsNoTracking()
+            .Include(venta => venta.Detalles)
+            .Include(venta => venta.Comprobante)
+            .FirstOrDefaultAsync(
+                venta => venta.CodigoVenta == codigoVenta,
+                cancellationToken);
+
     public async Task<IReadOnlyList<Venta>> QueryAsync(VentaQuery query, CancellationToken cancellationToken = default)
     {
         var ventas = _dbContext.Ventas

@@ -1,5 +1,6 @@
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Common.Models;
+using Auth.Domain.Exceptions;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -21,12 +22,14 @@ public class EmailSender : IEmailSender
 
     public async Task SendAsync(string to, string subject, string bodyHtml, CancellationToken cancellationToken = default)
     {
-        // Si no hay SMTP configurado, se registra el contenido para no romper el flujo en desarrollo.
-        if (string.IsNullOrWhiteSpace(_settings.Host))
+        // No se puede afirmar que se envió el correo si no hay SMTP: antes se
+        // registraba un warning y la API devolvía 202, por eso el usuario nunca
+        // recibía el token y la UI mostraba éxito.
+        if (string.IsNullOrWhiteSpace(_settings.Host) || string.IsNullOrWhiteSpace(_settings.From))
         {
-            _logger.LogWarning("SMTP no configurado. Correo NO enviado a {To}. Asunto: {Subject}", to, subject);
-            _logger.LogInformation("Cuerpo del correo: {Body}", bodyHtml);
-            return;
+            _logger.LogWarning("SMTP no configurado. No se envió el correo a {To}.", to);
+            throw new DomainException(
+                "El servicio de correo no está configurado. Solicita al administrador configurar Email:Host y Email:From.");
         }
 
         var message = new MimeMessage();
@@ -36,6 +39,11 @@ public class EmailSender : IEmailSender
         message.Body = new BodyBuilder { HtmlBody = bodyHtml }.ToMessageBody();
 
         using var client = new SmtpClient();
+
+        // MailKit aplica este timeout a Connect/Auth/Send/Disconnect. Sin él, un
+        // SMTP lento o caído mantiene la petición de recuperación esperando.
+        var timeoutSeconds = _settings.TimeoutSeconds > 0 ? _settings.TimeoutSeconds : 4;
+        client.Timeout = timeoutSeconds * 1000; // MailKit expresa el timeout en milisegundos.
 
         var socketOptions = _settings.UseStartTls
             ? SecureSocketOptions.StartTls

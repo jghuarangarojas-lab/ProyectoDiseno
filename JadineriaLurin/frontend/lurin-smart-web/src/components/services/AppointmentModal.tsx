@@ -3,10 +3,13 @@ import toast from 'react-hot-toast';
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
 import { servicesApi, toServicesUserMessage } from '../../services/servicesApi';
+import { authAdminApi } from '../../modules/auth/services/authAdminApi';
+import type { UserLookup } from '../../modules/auth/types/authAdmin.types';
 import type {
   CitaCalendario,
   EstadoCita,
   EstadoPagoCita,
+  ProyectoSummary,
   TipoServicioMantenimiento,
 } from '../../types/services.types';
 import {
@@ -15,7 +18,6 @@ import {
   toDateTimeLocalValue,
   uuid,
 } from './serviceUtils';
-import { getCodeInputClass } from '../../utils/codeInputClass';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -28,6 +30,8 @@ interface AppointmentModalProps {
 
 const TIPOS: TipoServicioMantenimiento[] = ['Poda', 'Fertilizacion', 'Deshierbe', 'InspeccionTecnica'];
 const ESTADOS: EstadoCita[] = ['Programada', 'EnProceso', 'Completada', 'Cancelada'];
+const selectClass =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500';
 
 const atHour = (date: Date, hour: number): Date => {
   const copy = new Date(date);
@@ -55,6 +59,24 @@ export function AppointmentModal({
   const [notasCampo, setNotasCampo] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [jardineros, setJardineros] = useState<UserLookup[]>([]);
+  const [proyectos, setProyectos] = useState<ProyectoSummary[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    Promise.all([
+      authAdminApi.getUsersByRole('GARDENER'),
+      servicesApi.listProjects(),
+    ])
+      .then(([gardeners, projects]) => {
+        setJardineros(gardeners);
+        setProyectos(projects);
+      })
+      .catch(() => {
+        toast.error('No se pudo cargar el catálogo de jardineros y proyectos.');
+      });
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -154,7 +176,10 @@ export function AppointmentModal({
             <p className="font-semibold">{TIPO_SERVICIO_LABEL[cita.tipoServicio]}</p>
             <p className="text-xs text-slate-500">{cita.direccion}</p>
             <p className="text-xs text-slate-500">
-              Jardinero: {cita.jardineroId.slice(0, 8)}… · {toDateTimeLocalValue(cita.fechaInicio).replace('T', ' ')}
+              Jardinero:{' '}
+              {jardineros.find((item) => item.id === cita.jardineroId)?.nombreCompleto
+                ?? 'Jardinero asignado'}{' '}
+              · {toDateTimeLocalValue(cita.fechaInicio).replace('T', ' ')}
             </p>
           </div>
 
@@ -218,45 +243,47 @@ export function AppointmentModal({
         </form>
       ) : (
         <form className="space-y-4" onSubmit={handleCreate}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="am-cliente">
-                ID de cliente (UUID)
-              </label>
-              <input
-                id="am-cliente"
-                value={clienteId}
-                onChange={(event) => setClienteId(event.target.value)}
-                className={getCodeInputClass(clienteId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
-                required
-              />
-            </div>
+          <p className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
+            El identificador del cliente se genera automáticamente.
+          </p>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="am-jardinero">
-                ID del jardinero (UUID)
-              </label>
-              <input
-                id="am-jardinero"
-                value={jardineroId}
-                onChange={(event) => setJardineroId(event.target.value)}
-                className={getCodeInputClass(jardineroId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
-                required
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="am-jardinero">
+              Jardinero
+            </label>
+            <select
+              id="am-jardinero"
+              value={jardineroId}
+              onChange={(event) => setJardineroId(event.target.value)}
+              className={selectClass}
+              required
+            >
+              <option value="">Selecciona un jardinero</option>
+              {jardineros.map((gardener) => (
+                <option key={gardener.id} value={gardener.id}>
+                  {gardener.nombreCompleto}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="am-proyecto">
-              ID del proyecto (opcional)
+              Proyecto (opcional)
             </label>
-            <input
+            <select
               id="am-proyecto"
               value={proyectoId}
               onChange={(event) => setProyectoId(event.target.value)}
-              className={getCodeInputClass(proyectoId, 'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none')}
-              placeholder="Déjalo vacío para mantenimiento independiente"
-            />
+              className={selectClass}
+            >
+              <option value="">Mantenimiento independiente</option>
+              {proyectos.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.codigoProyecto} · {project.nombreProyecto}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">

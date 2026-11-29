@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { CartIcon, LeafIcon, SpinnerIcon } from '../components/icons';
+import { CreateProductModal } from '../components/inventory/CreateProductModal';
 import { InventoryTopBar } from '../components/inventory/InventoryTopBar';
 import { ProductDetailsModal } from '../components/inventory/ProductDetailsModal';
 import { ProductVisualCard } from '../components/inventory/ProductVisualCard';
@@ -12,7 +14,11 @@ import {
   inventoryService,
   toInventoryUserMessage,
 } from '../services/inventory.service';
-import type { RegisterEntryRequest, RegisterMermaRequest } from '../types/inventory';
+import type {
+  CreateProductPayload,
+  RegisterEntryRequest,
+  RegisterMermaRequest,
+} from '../types/inventory';
 
 type InventoryView = 'catalog' | 'restock';
 
@@ -21,6 +27,11 @@ export default function InventoryPage() {
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [isSubmittingEntry, setIsSubmittingEntry] = useState(false);
   const [isSubmittingMerma, setIsSubmittingMerma] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCreatingProduct, setIsCreatingProduct] = useState(false);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCategory = searchParams.get('categoria');
 
   const {
     products,
@@ -32,7 +43,7 @@ export default function InventoryPage() {
     setSearchTerm,
     setCategory,
     refresh,
-  } = useProductSearch();
+  } = useProductSearch({ initialCategory });
 
   const {
     items: restockItems,
@@ -51,6 +62,46 @@ export default function InventoryPage() {
         void refreshRestock(true);
       }),
     [onLowStockAlert, refresh, refreshRestock],
+  );
+
+  // El banner de stock bajo enlaza a /inventory?categoria=Insumos.
+  useEffect(() => {
+    setCategory(initialCategory);
+  }, [initialCategory, setCategory]);
+
+  const handleCategoryChange = useCallback(
+    (nextCategory: string | null) => {
+      setCategory(nextCategory);
+      setSearchParams((current) => {
+        const params = new URLSearchParams(current);
+        if (nextCategory) {
+          params.set('categoria', nextCategory);
+        } else {
+          params.delete('categoria');
+        }
+        return params;
+      });
+    },
+    [setCategory, setSearchParams],
+  );
+
+  const handleCreateProduct = useCallback(
+    async (payload: CreateProductPayload): Promise<boolean> => {
+      setIsCreatingProduct(true);
+
+      try {
+        const product = await inventoryService.createProduct(payload);
+        toast.success(`Producto ${product.sku} agregado al catálogo.`);
+        await refresh(true);
+        return true;
+      } catch (error) {
+        toast.error(toInventoryUserMessage(error));
+        return false;
+      } finally {
+        setIsCreatingProduct(false);
+      }
+    },
+    [refresh],
   );
 
   const selectedProduct = useMemo(
@@ -130,7 +181,7 @@ export default function InventoryPage() {
             }`}
           >
             <LeafIcon className="h-4 w-4" />
-            Catálogo Visual
+            Catálogo de Productos
           </button>
 
           <button
@@ -156,6 +207,14 @@ export default function InventoryPage() {
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="ml-auto rounded-full bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-700"
+          >
+            + Nuevo
+          </button>
         </div>
       </div>
 
@@ -168,7 +227,7 @@ export default function InventoryPage() {
             isRefreshing={isRefreshing}
             onSearchTermChange={setSearchTerm}
             onSelectSuggestion={(product) => handleOpenProduct(product.id)}
-            onCategoryChange={setCategory}
+            onCategoryChange={handleCategoryChange}
             onRefresh={() => void refresh()}
           />
 
@@ -224,6 +283,13 @@ export default function InventoryPage() {
           onSubmitMerma={handleSubmitMerma}
         />
       )}
+
+      <CreateProductModal
+        isOpen={isCreateOpen}
+        isSubmitting={isCreatingProduct}
+        onClose={() => setIsCreateOpen(false)}
+        onSubmit={handleCreateProduct}
+      />
     </div>
   );
 }

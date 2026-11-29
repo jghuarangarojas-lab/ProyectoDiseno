@@ -37,6 +37,30 @@ export interface UpdateUserStatusPayload {
   estado: 'Activo' | 'Inactivo' | 'Bloqueado';
 }
 
+export interface UsuarioPermisoItem {
+  permisoId: string;
+  tipo: 'Grant' | 'Deny';
+}
+
+export interface UpdateUsuarioPermisosPayload {
+  items: UsuarioPermisoItem[];
+}
+
+export interface UsuarioPermisoDetalle {
+  permisoId: string;
+  codigoPermiso: string;
+  modulo: string;
+  tipo: string;
+}
+
+export interface UsuarioPermisosDetalle {
+  usuarioId: string;
+  roles: string[];
+  permisosRol: Permiso[];
+  ajustes: UsuarioPermisoDetalle[];
+  permisosEfectivos: string[];
+}
+
 export interface Permiso {
   id: string;
   codigoPermiso: string;

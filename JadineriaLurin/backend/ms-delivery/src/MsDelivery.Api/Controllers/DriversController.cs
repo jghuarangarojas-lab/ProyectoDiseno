@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
@@ -16,6 +17,7 @@ public sealed class DriversController : ControllerBase
         _deliveryService = deliveryService;
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<DriverDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDrivers([FromQuery] bool? isActive, CancellationToken cancellationToken)
@@ -24,6 +26,7 @@ public sealed class DriversController : ControllerBase
         return Ok(drivers);
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet("{driverId:guid}")]
     [ProducesResponseType<DriverDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -33,6 +36,7 @@ public sealed class DriversController : ControllerBase
         return driver is null ? NotFound() : Ok(driver);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost]
     [ProducesResponseType<DriverDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -42,6 +46,7 @@ public sealed class DriversController : ControllerBase
         return CreatedAtAction(nameof(GetDriver), new { driverId = driver.Id }, driver);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPut("{driverId:guid}/status")]
     [ProducesResponseType<DriverDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

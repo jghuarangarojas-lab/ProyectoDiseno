@@ -13,6 +13,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LurinSmart.Persistence", ".
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MsCommercial.Api", "MsCommercial.Api\MsCommercial.Api.csproj", "{9B169832-723C-4C95-98B1-CF7129AC1C35}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MsCommercial.Tests", "tests\MsCommercial.Tests\MsCommercial.Tests.csproj", "{B17E249D-DBA0-49CE-8013-C45DE1D74C67}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,8 +87,23 @@ Global
 		{9B169832-723C-4C95-98B1-CF7129AC1C35}.Release|x64.Build.0 = Release|Any CPU
 		{9B169832-723C-4C95-98B1-CF7129AC1C35}.Release|x86.ActiveCfg = Release|Any CPU
 		{9B169832-723C-4C95-98B1-CF7129AC1C35}.Release|x86.Build.0 = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|x64.Build.0 = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Debug|x86.Build.0 = Debug|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|x64.ActiveCfg = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|x64.Build.0 = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|x86.ActiveCfg = Release|Any CPU
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B17E249D-DBA0-49CE-8013-C45DE1D74C67} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

@@ -58,6 +58,12 @@ export interface UserProfileResponse {
   estado: string;
 }
 
+export interface UpdateOwnProfileRequest {
+  nombreCompleto: string;
+  email: string;
+  telefono?: string;
+}
+
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;

@@ -21,16 +21,39 @@ public sealed class InventoryUnitOfWork : IInventoryUnitOfWork
         _transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
     }
 
-    public Task CommitAsync(CancellationToken cancellationToken = default)
+    public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is null)
-            throw new InvalidOperationException("No hay una transacción activa.");
+        var transaction = _transaction
+            ?? throw new InvalidOperationException("No hay una transacción activa.");
 
-        return _transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        finally
+        {
+            // Se libera aquí para permitir otra operación en el mismo scope.
+            _transaction = null;
+            await transaction.DisposeAsync();
+        }
     }
 
-    public Task RollbackAsync(CancellationToken cancellationToken = default) =>
-        _transaction?.RollbackAsync(cancellationToken) ?? Task.CompletedTask;
+    public async Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        var transaction = _transaction;
+        if (transaction is null)
+            return;
+
+        try
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        finally
+        {
+            _transaction = null;
+            await transaction.DisposeAsync();
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

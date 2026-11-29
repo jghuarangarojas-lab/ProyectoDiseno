@@ -28,7 +28,6 @@ export interface UseIrrigationRealtimeOptions {
 
 export interface UseIrrigationRealtimeResult {
   status: IrrigationRealtimeStatus;
-  lastEventAt: string | null;
 }
 
 export function useIrrigationRealtime(
@@ -36,7 +35,6 @@ export function useIrrigationRealtime(
 ): UseIrrigationRealtimeResult {
   const { url = HUB_URL } = options;
   const [status, setStatus] = useState<IrrigationRealtimeStatus>('connecting');
-  const [lastEventAt, setLastEventAt] = useState<string | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -44,12 +42,6 @@ export function useIrrigationRealtime(
     let disposed = false;
 
     setStatus('connecting');
-
-    const mark = () => {
-      if (!disposed) {
-        setLastEventAt(new Date().toISOString());
-      }
-    };
 
     const hub: HubConnection = new HubConnectionBuilder()
       .withUrl(url, {
@@ -60,15 +52,12 @@ export function useIrrigationRealtime(
       .build();
 
     hub.on('ReceiveIrrigationCountdown', (payload: SectorCountdownDto) => {
-      mark();
       optionsRef.current.onCountdown?.(payload);
     });
     hub.on('ReceiveHardwareAck', (payload: HardwareAckEventDto) => {
-      mark();
       optionsRef.current.onHardwareAck?.(payload);
     });
     hub.on('ReceivePumpProtectionAlert', (payload: PumpAlertDto) => {
-      mark();
       optionsRef.current.onPumpAlert?.(payload);
     });
 
@@ -121,5 +110,5 @@ export function useIrrigationRealtime(
     };
   }, [url]);
 
-  return { status, lastEventAt };
+  return { status };
 }

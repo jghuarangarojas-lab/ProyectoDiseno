@@ -35,11 +35,15 @@ public sealed class ComprobanteConfiguration : IEntityTypeConfiguration<Comproba
         builder.Property(c => c.XmlContent).HasColumnName("xml_content").HasColumnType("text");
         builder.Property(c => c.XmlDigestValue).HasColumnName("xml_digest").HasMaxLength(200);
         builder.Property(c => c.CdrResponse).HasColumnName("cdr_response").HasColumnType("text");
+        builder.Property(c => c.ContingenciaMotivo).HasColumnName("contingency_reason").HasColumnType("text");
+        builder.Property(c => c.SunatRetryAttempts).HasColumnName("sunat_retry_attempts").IsRequired();
+        builder.Property(c => c.NextSunatRetryAtUtc).HasColumnName("next_sunat_retry_at");
         builder.Property(c => c.QrData).HasColumnName("qr_data").HasColumnType("text");
         builder.Property(c => c.PdfUrl).HasColumnName("pdf_url").HasMaxLength(500);
         builder.Property(c => c.FechaEmision).HasColumnName("issued_at").IsRequired();
 
         builder.Ignore(c => c.NumeroCompleto);
         builder.Ignore(c => c.PuedeReintentarse);
+        builder.Ignore(c => c.TieneReintentoAutomaticoPendiente);
     }
 }

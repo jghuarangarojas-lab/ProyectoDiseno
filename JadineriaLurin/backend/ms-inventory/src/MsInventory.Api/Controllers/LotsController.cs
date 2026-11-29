@@ -6,7 +6,6 @@ using MsInventory.Application.Interfaces;
 namespace MsInventory.Api.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/inventory/lots")]
 [Produces("application/json")]
 public sealed class LotsController : ControllerBase
@@ -19,6 +18,7 @@ public sealed class LotsController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<LoteCultivoDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetLots(
         [FromQuery] Guid? especieId,
@@ -31,6 +31,7 @@ public sealed class LotsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<LoteCultivoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetLot(Guid id, CancellationToken cancellationToken)
@@ -41,6 +42,7 @@ public sealed class LotsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<LoteCultivoDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateLot([FromBody] CreateLoteCultivoDto request, CancellationToken cancellationToken)
@@ -50,6 +52,7 @@ public sealed class LotsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/status-location")]
+    [Authorize(Policy = "inventory.write")]
     [ProducesResponseType<LoteCultivoDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

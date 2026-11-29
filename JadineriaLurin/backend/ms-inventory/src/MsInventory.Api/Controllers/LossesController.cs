@@ -4,17 +4,21 @@ using Microsoft.AspNetCore.Mvc;
 using MsInventory.Api.Models;
 using MsInventory.Application.DTOs;
 using MsInventory.Application.Interfaces;
+using MsInventory.Application.Validation;
 using MsInventory.Domain.Exceptions;
 
 namespace MsInventory.Api.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/inventory/losses")]
 [Produces("application/json")]
 public sealed class LossesController : ControllerBase
 {
-    private const long MaxEvidencePhotoBytes = 10 * 1024 * 1024;
+    private const long MaxEvidencePhotoBytes = ImageUploadValidation.MaxFileSizeBytes;
+
+    // 10 MB de evidencia + margen para el multipart; el exceso se rechaza en
+    // código con 400 (el middleware traduce el 413 del servidor).
+    private const long MaxRequestSizeBytes = 11 * 1024 * 1024;
 
     private readonly IInventoryManagementService _service;
 
@@ -24,8 +28,9 @@ public sealed class LossesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "inventory.write")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxEvidencePhotoBytes)]
+    [RequestSizeLimit(MaxRequestSizeBytes)]
     [ProducesResponseType<RegistroMermaDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -56,6 +61,20 @@ public sealed class LossesController : ControllerBase
         await form.EvidenciaFoto.CopyToAsync(photoStream, cancellationToken);
         photoStream.Position = 0;
 
+        var validationError = ImageUploadValidation.Validate(
+            photoStream, form.EvidenciaFoto.FileName, "La evidencia fotográfica");
+        if (validationError is not null)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Evidencia fotográfica inválida",
+                Detail = validationError
+            });
+        }
+
+        photoStream.Position = 0;
+
         var registro = await _service.CreateRegistroMermaAsync(new CreateRegistroMermaCommand
         {
             LoteId = form.LoteId,
@@ -71,15 +90,23 @@ public sealed class LossesController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "inventory.read")]
     [ProducesResponseType<IReadOnlyList<RegistroMermaDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetLosses(
         [FromQuery] Guid? loteId,
         [FromQuery] string? causa,
-        [FromQuery] DateTime? fechaInicio,
-        [FromQuery] DateTime? fechaFin,
+        [FromQuery] DateTimeOffset? fechaInicio,
+        [FromQuery] DateTimeOffset? fechaFin,
         CancellationToken cancellationToken)
     {
-        return Ok(await _service.GetRegistrosMermaAsync(loteId, causa, fechaInicio, fechaFin, cancellationToken));
+        // Npgsql solo acepta DateTime con Kind=Utc para `timestamp with time zone`.
+        // DateTimeOffset conserva la zona que envía el cliente y aquí la convertimos a UTC.
+        return Ok(await _service.GetRegistrosMermaAsync(
+            loteId,
+            causa,
+            fechaInicio?.UtcDateTime,
+            fechaFin?.UtcDateTime,
+            cancellationToken));
     }
 
     /// <summary>sub de ms-auth se mapea a NameIdentifier cuando MapInboundClaims=true.</summary>

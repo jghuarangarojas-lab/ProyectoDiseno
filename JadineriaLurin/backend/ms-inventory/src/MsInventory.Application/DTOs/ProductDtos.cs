@@ -13,6 +13,27 @@ public sealed record ProductDto(
     bool IsBelowMinimum,
     DateTime UpdatedAt);
 
+public sealed class CreateProductDto
+{
+    [Required, MaxLength(50)]
+    public string Sku { get; set; } = null!;
+
+    [Required, MaxLength(200)]
+    public string CommonName { get; set; } = null!;
+
+    [Required, MaxLength(50)]
+    public string Category { get; set; } = null!;
+
+    [MaxLength(500)]
+    public string? ImageUrl { get; set; }
+
+    [Range(typeof(decimal), "0", "79228162514264337593543950335")]
+    public decimal StockAvailable { get; set; }
+
+    [Range(typeof(decimal), "0", "79228162514264337593543950335")]
+    public decimal StockMinimum { get; set; }
+}
+
 public sealed class ProductSearchQuery
 {
     public string? Name { get; set; }
@@ -24,7 +45,9 @@ public sealed class ProductSearchQuery
 public sealed record DeductStockRequest(
     [Required] Guid ProductId,
     [Range(typeof(decimal), "0.01", "79228162514264337593543950335")] decimal Quantity,
-    string? Reason);
+    string? Reason,
+    // Token xmin devuelto por la última deducción; se valida en el WHERE.
+    string? ConcurrencyToken = null);
 
 public sealed record DeductStockResultDto(
     Guid ProductId,
@@ -32,7 +55,9 @@ public sealed record DeductStockResultDto(
     string CommonName,
     decimal StockAvailable,
     decimal StockMinimum,
-    bool LowStockAlertTriggered);
+    bool LowStockAlertTriggered,
+    // Valor de xmin::text tras la actualización atómica.
+    string? ConcurrencyToken = null);
 
 public sealed record ShoppingListItemDto(
     Guid ProductId,

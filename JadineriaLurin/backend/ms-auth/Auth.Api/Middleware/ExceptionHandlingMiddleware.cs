@@ -36,6 +36,11 @@ public class ExceptionHandlingMiddleware
             _logger.LogWarning(ex, "Recurso no encontrado");
             await WriteResponseAsync(context, HttpStatusCode.NotFound, ex.Message);
         }
+        catch (EmailDeliveryUnavailableException ex)
+        {
+            _logger.LogWarning(ex, "Servicio de correo no disponible al enviar la recuperación");
+            await WriteResponseAsync(context, HttpStatusCode.ServiceUnavailable, EmailDeliveryUnavailableException.DefaultMessage);
+        }
         catch (DomainException ex)
         {
             _logger.LogWarning(ex, "Violación de regla de negocio");

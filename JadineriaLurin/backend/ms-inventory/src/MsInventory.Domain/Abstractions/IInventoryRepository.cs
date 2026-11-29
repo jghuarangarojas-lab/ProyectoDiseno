@@ -9,6 +9,7 @@ public interface IInventoryRepository
     Task<ProductPlant?> GetBySkuAsync(string sku, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductPlant>> SearchAsync(string? name, string? category, int skip, int take, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductPlant>> GetBelowMinimumAsync(CancellationToken cancellationToken = default);
+    Task AddProductAsync(ProductPlant product, CancellationToken cancellationToken = default);
     Task AddEntryAsync(InventoryEntry entry, CancellationToken cancellationToken = default);
     Task AddMermaAsync(MermaRecord merma, CancellationToken cancellationToken = default);
     Task<MermaRecord?> GetMermaByIdAsync(Guid mermaId, CancellationToken cancellationToken = default);

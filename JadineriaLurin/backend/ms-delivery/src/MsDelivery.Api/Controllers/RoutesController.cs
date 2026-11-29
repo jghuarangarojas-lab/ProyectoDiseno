@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MsDelivery.Application.DTOs;
 using MsDelivery.Application.Interfaces;
@@ -17,6 +18,7 @@ public sealed class RoutesController : ControllerBase
         _dispatchService = dispatchService;
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPost]
     [ProducesResponseType<RutaDetailDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -30,6 +32,7 @@ public sealed class RoutesController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ruta);
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<RutaSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRoutes(
@@ -42,6 +45,7 @@ public sealed class RoutesController : ControllerBase
         return Ok(rutas);
     }
 
+    [Authorize(Policy = "delivery.read")]
     [HttpGet("{rutaId:guid}")]
     [ProducesResponseType<RutaDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -51,6 +55,7 @@ public sealed class RoutesController : ControllerBase
         return ruta is null ? NotFound() : Ok(ruta);
     }
 
+    [Authorize(Policy = "delivery.write")]
     [HttpPatch("{rutaId:guid}/reorder")]
     [ProducesResponseType<RutaDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

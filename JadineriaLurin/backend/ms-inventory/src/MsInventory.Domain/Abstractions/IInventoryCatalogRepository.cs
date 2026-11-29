@@ -15,6 +15,11 @@ public interface IInventoryCatalogRepository
 
     Task<IReadOnlyList<EspecieVegetal>> GetEspeciesAsync(string? search, Guid? categoriaId, bool soloActivas = true, CancellationToken cancellationToken = default);
     Task<EspecieVegetal?> GetEspecieByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Resuelve la especie asociada a un producto del catálogo legacy por SKU.
+    /// El POS conoce el id de product_plants; los lotes viven por especie_id.
+    /// </summary>
+    Task<Guid?> GetEspecieIdByProductIdAsync(Guid productoId, CancellationToken cancellationToken = default);
     Task AddEspecieAsync(EspecieVegetal especie, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<LoteCultivo>> GetLotesAsync(
@@ -25,6 +30,8 @@ public interface IInventoryCatalogRepository
         CancellationToken cancellationToken = default);
     Task<LoteCultivo?> GetLoteByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<LoteCultivo>> GetLotesDisponiblesParaEspecieAsync(Guid especieId, CancellationToken cancellationToken = default);
+    /// <summary>Busca un lote por código sin filtrar por estado (permite compensar lotes Agotado).</summary>
+    Task<LoteCultivo?> GetLoteByCodigoParaReintegroAsync(string codigoLote, Guid especieId, CancellationToken cancellationToken = default);
     Task AddLoteAsync(LoteCultivo lote, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RegistroMerma>> GetRegistrosMermaAsync(
