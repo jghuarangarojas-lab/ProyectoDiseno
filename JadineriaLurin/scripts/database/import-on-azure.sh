@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Restaura un pg_dump lógico en la base primaria del stack ya levantado en Fedora.
-# Uso: CONFIRM=YES bash scripts/database/import-on-fedora.sh /ruta/backup.dump
+# Restaura un pg_dump lógico en la base primaria del stack ya levantado en Azure/Ubuntu.
+# Uso: CONFIRM=YES bash scripts/database/import-on-azure.sh /ruta/backup.dump
 # Requiere confirmación explícita porque --clean elimina los esquemas actuales.
 # ============================================================================
 set -euo pipefail
@@ -18,7 +18,7 @@ if [ "${CONFIRM:-}" != "YES" ]; then
 fi
 
 if ! docker compose version >/dev/null 2>&1; then
-  echo "[ERROR] Se necesita Docker Compose v2 en la VM Fedora." >&2
+  echo "[ERROR] Se necesita Docker Compose v2 en la VM Ubuntu de Azure." >&2
   exit 1
 fi
 

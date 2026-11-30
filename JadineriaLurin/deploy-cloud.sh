@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Despliegue en Fedora Cloud / Oracle Cloud (ARM64-aarch64) con Docker Compose
+# Despliegue en Ubuntu Server 24.04 / Azure con Docker Compose
 # Proyecto: Jardinería Lurín Smart
 # ============================================================================
 
@@ -49,9 +49,23 @@ for var in ALLOWED_ORIGINS CORS_ALLOWED_ORIGIN_0 FRONTEND_RESET_PASSWORD_URL; do
   fi
 done
 
+for var in MQTT_BACKEND_USER MQTT_BACKEND_PASSWORD; do
+  value="$(grep -E "^${var}=" .env | head -n 1 | cut -d= -f2- || true)"
+  if [ -z "$value" ]; then
+    echo "[ERROR] $var no puede estar vacío: el broker exige autenticación."
+    exit 1
+  fi
+done
+
+if [ ! -f docker/mosquitto/passwd ] || [ ! -f docker/mosquitto/certs/ca.crt ] || \
+   [ ! -f docker/mosquitto/certs/broker.crt ] || [ ! -f docker/mosquitto/certs/broker.key ]; then
+  echo "[ERROR] Faltan credenciales/certificados de Mosquitto. Generarlos según CP-9."
+  exit 1
+fi
+
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   echo "[ERROR] Se necesita Docker Engine con el plugin 'docker compose' (v2)."
-  echo "        En Fedora: sudo dnf install -y moby-engine docker-compose-plugin"
+  echo "        En Ubuntu 24.04: sudo apt install -y docker.io docker-compose-v2"
   exit 1
 fi
 

@@ -10,11 +10,20 @@
 #define WIFI_PASSWORD    "TU_CONTRASENA_DE_WIFI"
 
 // Broker MQTT alcanzable por el ESP32.
-//  - Local/Docker Desktop: IP LAN del PC (por ejemplo 192.168.100.31).
-//  - Azure con Fedora: IP pública o DNS de la VM (paso final del despliegue,
-//    ver docs/azure-fedora-final-action.md). No dejes este placeholder.
+//  - Azure: IP pública o DNS de la VM, puerto 8883 con TLS (CP-9 de la guía).
+//  - El puerto 1883 NO está publicado: es solo interno para los microservicios.
+// No dejes estos placeholders. Copia este archivo como secrets.h (ignorado por Git).
 #define MQTT_BROKER_IP   "TU_IP_O_DOMINIO_BROKER"
-#define MQTT_BROKER_PORT 1883
+#define MQTT_BROKER_PORT 8883
+#define MQTT_USER        "esp32"
+#define MQTT_PASSWORD    "TU_CLAVE_ESP32"
+
+// Certificado CA generado en la VM (contenido de ca.crt). Si conectas por IP,
+// el certificado del broker debe tener subjectAltName=IP:<esa IP>.
+#define MQTT_CA_CERT \
+    "-----BEGIN CERTIFICATE-----\n" \
+    "PEGA_AQUI_EL_CONTENIDO_DE_ca.crt\n" \
+    "-----END CERTIFICATE-----\n"
 
 // Identidad del nodo (contrato del backend).
 #define DEVICE_CODE      "ESP32-01"

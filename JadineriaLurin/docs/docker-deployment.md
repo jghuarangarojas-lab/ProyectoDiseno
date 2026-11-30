@@ -104,7 +104,7 @@ docker compose down -v
 > manualmente `docker exec -i postgres psql -U postgres < docker/postgres/init-databases.sql`
 > y luego `scripts/database/apply-migrations.ps1`.
 
-Accesos (en local usar `localhost`; en Fedora/Azure usar la IP o dominio real):
+Accesos (en local usar `localhost`; en Azure/Ubuntu usar la IP o dominio real):
 
 - Frontend: <http://localhost:3000>
 - API Gateway: <http://localhost:5000/health/live>
@@ -294,7 +294,7 @@ docker network inspect lurin_network
 Invoke-RestMethod http://localhost:5000/health/live
 Invoke-RestMethod http://localhost:5000/api/auth/health/database
 
-# Equivalente en Fedora/Linux
+# Equivalente en Ubuntu/Linux
 curl -fsS http://localhost:5000/health/live
 curl -fsS http://localhost:5000/api/auth/health/database
 
@@ -348,7 +348,7 @@ docker compose logs -f db-backup-sync
 - Las pruebas automatizadas no se incluyen en las imágenes (`.dockerignore`
   excluye `tests/`).
 
-### Rotación de logs en Fedora
+### Rotación de logs en Ubuntu
 
 El driver `json-file` crece sin límite por defecto. Copiar la plantilla
 `docker/daemon.json` (o fusionarla con la configuración existente) y reiniciar
@@ -359,17 +359,17 @@ sudo cp docker/daemon.json /etc/docker/daemon.json   # o fusionar log-opts
 sudo systemctl restart docker
 ```
 
-### Migración de datos Windows → Fedora
+### Migración de datos Windows → Azure/Ubuntu
 
 Exportar de forma lógica (nunca copiar `/var/lib/postgresql/data` ni usar
 `docker compose down -v`):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/database/export-for-fedora.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/database/export-for-azure.ps1
 ```
 
 Importar en la VM con confirmación explícita:
 
 ```bash
-CONFIRM=YES bash scripts/database/import-on-fedora.sh /tmp/lurin_smart_*.dump
+CONFIRM=YES bash scripts/database/import-on-azure.sh /tmp/lurin_smart_*.dump
 ```

@@ -1,6 +1,6 @@
 # Firmware real: ESP32 DEVKIT V1 + Arduino UNO R3
 
-Esta carpeta deja listo el nodo físico para hablar con el stack local de Docker.
+Esta carpeta deja listo el nodo físico para hablar con el stack desplegado en Azure por MQTT sobre TLS (`:8883`). La configuración de certificados, usuarios y la demo por hotspot están en `docs/azure-guia-paso-a-paso.md`, CP-9.
 
 ## Estado y decisiones ya tomadas
 
@@ -18,7 +18,7 @@ Esta carpeta deja listo el nodo físico para hablar con el stack local de Docker
 | Pines ESP32 | `DX2/RX2 = GPIO16`, `TX2 = GPIO17` |
 | Robot MQTT | `vivero/robot/ESP32-01/{cmd,ack,status}` (tercera app, QoS 1) |
 | Identidad | `ESP32-01`, sector `SEC-01` |
-| Broker de prueba | PC local `192.168.100.31:1883` |
+| Broker | Azure `65.52.15.85:8883` (TLS, usuario `esp32`, CA). El puerto `1883` es solo interno para microservicios |
 | Campos sin sensor | `temperaturaAire=23.0`, `humedadAire=60.0`, `bateriaPorcentaje=100`, `voltajeBateria=5.00` (referencias, **no mediciones**) |
 | Secretos | Tú los pones en `secrets.h`; **ese archivo no se sube a GitHub** |
 
@@ -26,24 +26,19 @@ Esta carpeta deja listo el nodo físico para hablar con el stack local de Docker
 
 ---
 
-## Punto de control 0 — Comprobar el broker local
+## Punto de control 0 — Comprobar el broker en Azure
 
-En PowerShell, desde la raíz `JadineriaLurin`:
-
-```powershell
-docker compose ps
-Test-NetConnection -ComputerName 192.168.100.31 -Port 1883
-```
-
-`TcpTestSucceeded` debe dar `True`. Si da `False`, revisa el IP con:
+En PowerShell, desde la laptop:
 
 ```powershell
-Get-NetIPAddress -AddressFamily IPv4 |
-  Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
-  Select-Object InterfaceAlias, IPAddress
+Test-NetConnection -ComputerName 65.52.15.85 -Port 8883    # debe dar True
+Test-NetConnection -ComputerName 65.52.15.85 -Port 1883    # debe dar False
 ```
 
-y ajusta `MQTT_BROKER_IP` en `secrets.h`.
+El primer puerto es el único publicado (TLS). Si `8883` da `False`, revisar
+`ufw status verbose` y la regla entrante 8883 del NSG en Azure. **No abrir 1883.**
+Si vas a probar en local con Docker Desktop, usa la IP LAN de la PC en
+`MQTT_BROKER_IP`, pero el broker ahora también exige TLS y usuario: sigue CP-9.
 
 ---
 
@@ -53,7 +48,7 @@ y ajusta `MQTT_BROKER_IP` en `secrets.h`.
 2. Abre Arduino IDE → **Tools → Board → Boards Manager**.
 3. Busca `esp32` e instala **esp32 by Espressif Systems**.
 4. Abre **Tools → Manage Libraries** e instala:
-   - `AsyncMqttClient` (Marvin Roger). Acepta instalar `AsyncTCP` cuando lo pida.
+   - `PubSubClient` (Nick O'Leary). Funciona con `WiFiClientSecure`, que ya trae el core ESP32 y soporta TLS en 8883.
    - `LiquidCrystal_I2C` (para el LCD 16x2 por I2C del UNO).
    - No necesitas DHT library, servo library ni ArduinoJson: el parseo va incluido en el sketch.
 
@@ -64,14 +59,22 @@ y ajusta `MQTT_BROKER_IP` en `secrets.h`.
 En esta carpeta hay un archivo `secrets.example.h`.
 
 1. Copia ese archivo como **`secrets.h`** en la misma carpeta.
-2. Edita `secrets.h` con tu SSID y contraseña de Wi-Fi.
-3. Confirma:
+2. Edita `secrets.h` con el SSID del hotspot (o de tu Wi-Fi) y su contraseña.
+3. Confirma estos valores (los secretos `ESP32_PASS` y `ca.crt` se generan en la
+   VM según CP-9):
 
 ```c
-#define MQTT_BROKER_IP   "192.168.100.31"
+#define MQTT_BROKER_IP   "65.52.15.85"
+#define MQTT_BROKER_PORT 8883
+#define MQTT_USER        "esp32"
+#define MQTT_PASSWORD    "<ESP32_PASS>"
+#define MQTT_CA_CERT     /* contenido de docker/mosquitto/certs/ca.crt */
 #define DEVICE_CODE      "ESP32-01"
 #define CODIGO_SECTOR    "SEC-01"
 ```
+
+> Si conectas por FQDN en vez de IP, usa ese mismo FQDN en `MQTT_BROKER_IP` y
+> genera el certificado con `subjectAltName=DNS:<fqdn>`.
 
 No compartas este archivo por chat. Ya está cubierto por `.gitignore`.
 
@@ -140,11 +143,15 @@ Deberías ver, en orden:
 === ESP32-01: arrancando ===
 Wi-Fi: conectando a '...'
 Wi-Fi conectado. IP local: 192.168.x.x
-MQTT: conectando a 192.168.100.31:1883
-MQTT conectado. Sesión previa: no
+MQTT TLS: conectando a 65.52.15.85:8883 como esp32 (backoff 1000 ms)
+MQTT TLS conectado
 Suscrito a vivero/valvulas/SEC-01/cmd (QoS 1)
+Suscrito a vivero/robot/ESP32-01/cmd (QoS 1)
 Telemetría publicada: suelo=XX% -> vivero/telemetria/ESP32-01
 ```
+
+Si aparece `MQTT desconectado (state=-2)`, falla el TLS/CA; si es `state=-4`,
+fallan usuario o contraseña.
 
 ---
 
@@ -153,7 +160,7 @@ Telemetría publicada: suelo=XX% -> vivero/telemetria/ESP32-01
 ### Desde el broker
 
 ```powershell
-docker compose exec -T mosquitto mosquitto_sub -h 127.0.0.1 -t 'vivero/telemetria/ESP32-01' -v
+docker compose exec -T mosquitto mosquitto_sub -h 127.0.0.1 -p 1883 -u backend -P '<BACKEND_PASS>' -t 'vivero/telemetria/ESP32-01' -v
 ```
 
 Debe salir un JSON como:
@@ -185,7 +192,7 @@ $payload = @{
   timestamp       = (Get-Date).ToUniversalTime().ToString('o')
 } | ConvertTo-Json -Compress
 
-docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -t 'vivero/valvulas/SEC-01/cmd' -m $payload
+docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -p 1883 -u backend -P '<BACKEND_PASS>' -t 'vivero/valvulas/SEC-01/cmd' -m $payload
 ```
 
 Observa en el monitor del ESP32:
@@ -203,7 +210,7 @@ El cierre a los 5 s lo hace el **temporizador del UNO**, aunque se corte el Wi-F
 
 ## Paso 7b — Tercera app: comandos de ruedas
 
-La app de control remoto solo publica MQTT en el broker local. El ESP32 suscribe `vivero/robot/ESP32-01/cmd` (QoS 1), reenvía la orden al UNO por serie y publica el resultado en `vivero/robot/ESP32-01/ack`:
+La app de control remoto publica MQTT en el broker de Azure. El ESP32 suscribe `vivero/robot/ESP32-01/cmd` (QoS 1), reenvía la orden al UNO por serie y publica el resultado en `vivero/robot/ESP32-01/ack`:
 
 ```powershell
 $move = @{
@@ -213,16 +220,16 @@ $move = @{
   durationMs = 1500       # 100..15000
   commandId = 'cmd-1'
 } | ConvertTo-Json -Compress
-docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -t 'vivero/robot/ESP32-01/cmd' -m $move
+docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -p 1883 -u backend -P '<BACKEND_PASS>' -t 'vivero/robot/ESP32-01/cmd' -m $move
 
 $stop = @{ action = 'STOP'; commandId = 'cmd-2' } | ConvertTo-Json -Compress
-docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -t 'vivero/robot/ESP32-01/cmd' -m $stop
+docker compose exec -T mosquitto mosquitto_pub -h 127.0.0.1 -p 1883 -u backend -P '<BACKEND_PASS>' -t 'vivero/robot/ESP32-01/cmd' -m $stop
 ```
 
 Para ver respuestas y estado:
 
 ```powershell
-docker compose exec -T mosquitto mosquitto_sub -h 127.0.0.1 -t 'vivero/robot/ESP32-01/#' -v
+docker compose exec -T mosquitto mosquitto_sub -h 127.0.0.1 -p 1883 -u backend -P '<BACKEND_PASS>' -t 'vivero/robot/ESP32-01/#' -v
 ```
 
 - Con obstáculo a ≤ 20 cm, el UNO detiene las ruedas y responde `BLOQUEADO`; solo acepta `REVERSE`.
@@ -264,7 +271,7 @@ git push origin main
 
 ---
 
-## Punto de control 8 — Azure con Fedora
+## Punto de control 8 — Azure con Ubuntu Server 24.04
 
 Faltan estos datos antes de tocar Azure:
 
@@ -277,7 +284,8 @@ Faltan estos datos antes de tocar Azure:
 
 Cuando estén:
 
-1. Crear VM Fedora.
+1. Crear VM Ubuntu 24.04
+   (`Canonical:0001-com-ubuntu-server-noble:24_04-lts:latest`).
 2. SSH:
 
 ```bash
@@ -287,7 +295,8 @@ ssh azureuser@IP_PUBLICA
 3. Instalar Docker:
 
 ```bash
-sudo dnf install -y moby-engine docker-compose-plugin git
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2 git curl openssl
 sudo systemctl enable --now docker
 ```
 
@@ -301,26 +310,32 @@ CORS_ALLOWED_ORIGIN_0=http://IP_PUBLICA:3000
 
 > El frontend se sirve en `:3000`, por lo que ese puerto debe aparecer en los
 > orígenes CORS. `deploy-cloud.sh` valida esto antes de construir. Para el paso
-> final en Azure con Fedora, ver `docs/azure-fedora-final-action.md`.
+> final en Azure con Ubuntu, ver `docs/azure-ubuntu-final-action.md`.
 
-5. Abrir puertos:
+5. Abrir puertos (aún **sin** MQTT):
 
 ```bash
-sudo firewall-cmd --permanent --add-port=3000/tcp
-sudo firewall-cmd --permanent --add-port=5000/tcp
-sudo firewall-cmd --permanent --add-port=1883/tcp
-sudo firewall-cmd --reload
+sudo ufw allow 22/tcp
+sudo ufw allow 3000/tcp
+sudo ufw allow 5000/tcp
+sudo ufw --force enable
 ```
 
 6. Levantar:
 
 ```bash
-docker compose --env-file .env up -d
+bash deploy-cloud.sh
 ```
 
-7. Paso final (Azure con Fedora): cambiar `MQTT_BROKER_IP` en `secrets.h` a la IP pública o DNS de la VM Fedora y regrabar el ESP32. El runbook completo está en `docs/azure-fedora-final-action.md`. `secrets.h` es local y está ignorado por Git: **no se copia al servidor**; se genera desde `secrets.example.h`.
+7. Paso final (broker en Azure): configurar TLS 8883 + `allow_anonymous false` +
+   `password_file` + ACL (CP-9 de la guía), abrir solo 8883 desde la IP de los
+   ESP32, cambiar `MQTT_BROKER_IP`/`MQTT_BROKER_PORT` en `secrets.h` y regrabar
+   el ESP32. El runbook está en `docs/azure-ubuntu-final-action.md`. `secrets.h`
+   es local y está ignorado por Git: **no se copia al servidor**; se genera desde
+   `secrets.example.h`.
 
-> Antes de exponer MQTT a Internet hay que poner contraseña en Mosquitto (`allow_anonymous false` + `password_file`). No dejar el broker anónimo público.
+> La guía completa con puntos de control está en `docs/azure-guia-paso-a-paso.md`.
+> No dejar el broker anónimo público.
 
 ---
 

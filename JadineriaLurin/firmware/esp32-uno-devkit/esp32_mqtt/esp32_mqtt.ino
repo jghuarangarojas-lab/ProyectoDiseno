@@ -1,14 +1,14 @@
 // ============================================================================
 // ESP32 DEVKIT V1 - Puente MQTT <-> Arduino UNO R3
 //
-//  WiFi/MQTT -> broker local (192.168.100.31:1883 por defecto)
+//  WiFi/MQTT -> broker MQTT sobre TLS (:8883) con usuario y certificado CA
 //  Serial2   -> UNO por conversor de nivel
 //      DX2 / RX2 = GPIO16  ->  conversor LV1  <-> HV1 -> UNO TX (pin 1)
 //      TX2       = GPIO17  ->  conversor LV2  <-> HV2 -> UNO RX (pin 0)
 //
 //  Libraries en Arduino IDE:
 //    - "esp32" by Espressif Systems (Boards Manager)
-//    - "AsyncMqttClient" by Marvin Roger (Library Manager, acepta AsyncTCP)
+//    - "PubSubClient" by Nick O'Leary (Library Manager, con WiFiClientSecure)
 //
 //  Copia secrets.example.h como secrets.h y rellena tu Wi-Fi ANTES de grabar.
 //
@@ -22,7 +22,8 @@
 // ============================================================================
 
 #include <WiFi.h>
-#include <AsyncMqttClient.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
 #include <ctype.h>
 #include <math.h>
 #include <stdlib.h>
@@ -60,7 +61,8 @@ static const unsigned long MAX_BACKOFF_MS       = 30000UL;
 // Volver a 0 cuando terminemos de diagnosticar.
 #define DEBUG_UNO_BYTES 1
 
-AsyncMqttClient mqttClient;
+WiFiClientSecure secureClient;
+PubSubClient mqttClient(secureClient);
 
 char lastWillPayload[192];
 char lwtMac[24] = "";
@@ -85,11 +87,9 @@ void connectToWifi();
 void connectToMqtt();
 void onWifiConnect(WiFiEvent_t event, WiFiEventInfo_t info);
 void onWifiDisconnect(WiFiEvent_t event, WiFiEventInfo_t info);
-void onMqttConnect(bool sessionPresent);
-void onMqttDisconnect(AsyncMqttClientDisconnectReason reason);
-void onMqttMessage(char *topic, char *payload,
-                   AsyncMqttClientMessageProperties properties,
-                   size_t len, size_t index, size_t total);
+void onMqttConnect();
+void onMqttDisconnect();
+void onMqttMessage(char *topic, byte *payload, unsigned int len);
 void readUnoLink();
 void handleUnoLine(char *line);
 void handleValveCommand(const char *payload);
@@ -134,15 +134,12 @@ void setup()
     WiFi.onEvent(onWifiConnect, ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWifiDisconnect, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
+    secureClient.setCACert(MQTT_CA_CERT);
     mqttClient.setServer(MQTT_BROKER_IP, MQTT_BROKER_PORT);
-    mqttClient.setClientId(DEVICE_CODE);
-    mqttClient.setCleanSession(false);
-    mqttClient.setKeepAlive(30);
-    mqttClient.setWill(TOPIC_LWT, 1, true, lastWillPayload);
-
-    mqttClient.onConnect(onMqttConnect);
-    mqttClient.onDisconnect(onMqttDisconnect);
-    mqttClient.onMessage(onMqttMessage);
+    mqttClient.setBufferSize(1024);
+    mqttClient.setSocketTimeout(5);
+    mqttClient.setCallback(onMqttMessage);
+    mqttClient.will(TOPIC_LWT, lastWillPayload, true);
 
     connectToWifi();
     lastActivityMs = millis();
@@ -151,6 +148,7 @@ void setup()
 void loop()
 {
     readUnoLink();
+    mqttClient.loop();   // PubSubClient necesita atender mensajes entrantes.
 
     const unsigned long now = millis();
 
@@ -196,9 +194,17 @@ void connectToWifi()
 void connectToMqtt()
 {
     lastMqttAttemptMs = millis();
-    Serial.printf("MQTT: conectando a %s:%d (backoff %lu ms)\n",
-                  MQTT_BROKER_IP, MQTT_BROKER_PORT, mqttBackoffMs);
-    mqttClient.connect();
+    Serial.printf("MQTT TLS: conectando a %s:%d como %s (backoff %lu ms)\n",
+                  MQTT_BROKER_IP, MQTT_BROKER_PORT, MQTT_USER, mqttBackoffMs);
+
+    if (mqttClient.connect(DEVICE_CODE, MQTT_USER, MQTT_PASSWORD))
+    {
+        onMqttConnect();
+    }
+    else
+    {
+        onMqttDisconnect();
+    }
 }
 
 void onWifiConnect(WiFiEvent_t event, WiFiEventInfo_t info)
@@ -220,12 +226,12 @@ void onWifiDisconnect(WiFiEvent_t event, WiFiEventInfo_t info)
     lastWifiAttemptMs = millis();
 }
 
-void onMqttConnect(bool sessionPresent)
+void onMqttConnect()
 {
     mqttBackoffMs = 1000UL;
     lastActivityMs = millis();
 
-    Serial.printf("MQTT conectado. Sesión previa: %s\n", sessionPresent ? "sí" : "no");
+    Serial.println(F("MQTT TLS conectado"));
     mqttClient.subscribe(TOPIC_CMD, 1);
     Serial.printf("Suscrito a %s (QoS 1)\n", TOPIC_CMD);
 
@@ -233,43 +239,27 @@ void onMqttConnect(bool sessionPresent)
     Serial.printf("Suscrito a %s (QoS 1)\n", robotCmdTopic);
 }
 
-void onMqttDisconnect(AsyncMqttClientDisconnectReason reason)
+void onMqttDisconnect()
 {
-    Serial.printf("MQTT desconectado (razón %d). Reintentando...\n", (int)reason);
+    Serial.printf("MQTT desconectado (state=%d). Reintentando...\n", mqttClient.state());
     mqttBackoffMs = min(mqttBackoffMs * 2UL, MAX_BACKOFF_MS);
     lastMqttAttemptMs = millis();
 }
 
-void onMqttMessage(char *topic, char *payload,
-                   AsyncMqttClientMessageProperties properties,
-                   size_t len, size_t index, size_t total)
+void onMqttMessage(char *topic, byte *payload, unsigned int len)
 {
-    (void)properties;
+    // PubSubClient entrega el mensaje completo (setBufferSize=1024).
+    cmdPayloadLength = 0;
+    memset(cmdTopicBuffer, 0, sizeof(cmdTopicBuffer));
 
-    if (index == 0)
-    {
-        cmdPayloadLength = 0;
-        memset(cmdTopicBuffer, 0, sizeof(cmdTopicBuffer));
-    }
+    const size_t topicLen = min(strlen(topic), sizeof(cmdTopicBuffer) - 1);
+    memcpy(cmdTopicBuffer, topic, topicLen);
+    cmdTopicBuffer[topicLen] = '\0';
 
-    if (index == 0 && total > 0)
-    {
-        const size_t topicLen = min(strlen(topic), sizeof(cmdTopicBuffer) - 1);
-        memcpy(cmdTopicBuffer, topic, topicLen);
-        cmdTopicBuffer[topicLen] = '\0';
-    }
-
-    if (cmdPayloadLength + len < sizeof(cmdPayloadBuffer))
-    {
-        memcpy(cmdPayloadBuffer + cmdPayloadLength, payload, len);
-        cmdPayloadLength += len;
-        cmdPayloadBuffer[cmdPayloadLength] = '\0';
-    }
-
-    if (cmdPayloadLength < total)
-    {
-        return; // mensaje fragmentado: esperamos el resto
-    }
+    const size_t payloadLen = min((size_t)len, sizeof(cmdPayloadBuffer) - 1);
+    memcpy(cmdPayloadBuffer, payload, payloadLen);
+    cmdPayloadBuffer[payloadLen] = '\0';
+    cmdPayloadLength = payloadLen;
 
     if (strncmp(cmdTopicBuffer, TOPIC_CMD, strlen(TOPIC_CMD)) == 0)
     {
@@ -678,7 +668,8 @@ void publishTelemetry(int soilPercentage)
         return;
     }
 
-    mqttClient.publish(TOPIC_TELEMETRY, 1, false, payload);
+    // PubSubClient publica QoS 0; suficiente para telemetría cada 2 s.
+    mqttClient.publish(TOPIC_TELEMETRY, payload, false);
     lastActivityMs = millis();
     Serial.printf("Telemetría publicada: suelo=%d%% -> %s\n", soilPercentage, TOPIC_TELEMETRY);
 }
@@ -705,7 +696,7 @@ void publishValveAck(const char *actionAck, const char *orderId,
         return;
     }
 
-    mqttClient.publish(TOPIC_ACK, 1, false, payload);
+    mqttClient.publish(TOPIC_ACK, payload, false);
     lastActivityMs = millis();
     Serial.printf("ACK publicado: %s orden=%s relay=%s\n",
                   actionAck, orderId, relayState ? "ON" : "OFF");
@@ -724,7 +715,7 @@ void publishRobotAck(const char *commandId, const char *status, long distanceCm)
              "{\"deviceCode\":\"%s\",\"commandId\":\"%s\",\"status\":\"%s\",\"distanciaCm\":%ld}",
              DEVICE_CODE, commandId, status, distanceCm);
 
-    mqttClient.publish(robotAckTopic, 1, false, payload);
+    mqttClient.publish(robotAckTopic, payload, false);
     lastActivityMs = millis();
     Serial.printf("WACK publicado: commandId=%s status=%s dist=%ld cm\n",
                   commandId, status, distanceCm);
@@ -753,7 +744,7 @@ void publishRobotStatus(long distanceCm, bool obstacle, const char *state,
              luzIzq,
              luzDer);
 
-    mqttClient.publish(robotStatusTopic, 1, false, payload);
+    mqttClient.publish(robotStatusTopic, payload, false);
     Serial.printf("Estado robot publicado: dist=%ld cm obstaculo=%s estado=%s luz=%d/%d\n",
                   distanceCm, obstacle ? "sí" : "no", safeState, luzIzq, luzDer);
 }

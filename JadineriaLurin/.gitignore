@@ -21,6 +21,10 @@ build/
 # Logs
 *.log
 
+# Mosquitto: secretos generados en el servidor (nunca al repo)
+docker/mosquitto/certs/
+docker/mosquitto/passwd
+
 # OS
 .DS_Store
 Thumbs.db

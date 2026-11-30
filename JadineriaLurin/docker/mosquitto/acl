@@ -1,0 +1,15 @@
+# ACL del broker. Usuarios: backend (microservicios) y esp32 (nodo físico).
+# El backend necesita $SYS para el healthcheck de Mosquitto.
+
+user backend
+topic readwrite vivero/#
+topic read $SYS/#
+
+user esp32
+topic write vivero/telemetria/ESP32-01
+topic write vivero/valvulas/+/ack
+topic write vivero/robot/+/ack
+topic write vivero/robot/+/status
+topic write iot/lastwill/ESP32-01
+topic read  vivero/valvulas/+/cmd
+topic read  vivero/robot/+/cmd

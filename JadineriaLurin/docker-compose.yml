@@ -2,7 +2,7 @@
 # Jardinería Lurín Smart - Topología de despliegue
 # ----------------------------------------------------------------------------
 # Red privada : lurin_network (bridge)
-# Expuestos   : frontend :3000, api-gateway :5000 y MQTT :1883 (ESP32 físicos)
+# Expuestos   : frontend :3000, api-gateway :5000 y MQTT-TLS :8883 (ESP32 físicos)
 # Internos    : 7 microservicios (8001-8007), postgres (5432), postgres-backup (5432)
 #
 # Base de datos separadas por contenedor:
@@ -146,16 +146,22 @@ services:
     image: eclipse-mosquitto:2
     container_name: mosquitto
     <<: *service-base
-    # Para conectar nodos físicos ESP32 desde la Wi-Fi local, descomentar:
+    # 1883 NO se publica (solo red interna). TLS 8883 sí, para los ESP32.
     ports:
-      - "1883:1883"
+      - "8883:8883"
     expose:
       - "1883"
+      - "8883"
     volumes:
       - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,Z
+      - ./docker/mosquitto/acl:/mosquitto/config/acl:ro,Z
+      - ./docker/mosquitto/certs:/mosquitto/config/certs:ro,Z
+      # passwd se genera en el host con mosquitto_passwd (CP-9); aquí solo se lee.
+      - ./docker/mosquitto/passwd:/mosquitto/config/passwd:ro,Z
       - mosquitto_data:/mosquitto/data
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
+      # 1883 es interno y el certificado TLS solo cubre la IP pública: usar 1883.
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -u backend -P '${MQTT_BACKEND_PASSWORD:-}' -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -258,6 +264,8 @@ services:
       Mqtt__Enabled: "true"
       Mqtt__BrokerHost: mosquitto
       Mqtt__BrokerPort: "1883"
+      Mqtt__Username: ${MQTT_BACKEND_USER:-}
+      Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-}
       IrrigationApi__BaseUrl: http://ms-irrigation:8004/
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN_0:-http://localhost:3000}
     expose:
@@ -299,6 +307,8 @@ services:
       Mqtt__Enabled: "true"
       Mqtt__BrokerHost: mosquitto
       Mqtt__BrokerPort: "1883"
+      Mqtt__Username: ${MQTT_BACKEND_USER:-}
+      Mqtt__Password: ${MQTT_BACKEND_PASSWORD:-}
       Mqtt__ValveCommandTopicTemplate: "vivero/valvulas/{codigoSector}/cmd"
       Mqtt__ValveAckTopicFilter: "vivero/valvulas/+/ack"
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN_0:-http://localhost:3000}
