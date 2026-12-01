@@ -51,6 +51,15 @@ public interface ICitaMantenimientoRepository
         Guid? excludeCitaId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Inserta la cita dentro de una transacción serializable y revalida que el
+    /// jardinero no tenga otra visita activa en ese horario. Devuelve la cita en
+    /// conflicto (sin insertar) o <c>null</c> si el registro se completó.
+    /// </summary>
+    Task<CitaMantenimiento?> CreateIfNoConflictAsync(
+        CitaMantenimiento cita,
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(CitaMantenimiento cita, CancellationToken cancellationToken = default);
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);

@@ -1,7 +1,10 @@
+using System.Data;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using MsServices.Domain.Abstractions;
 using MsServices.Domain.Entities;
 using MsServices.Domain.Enums;
+using MsServices.Domain.Exceptions;
 
 namespace MsServices.Infrastructure.Persistence.Repositories;
 
@@ -147,6 +150,75 @@ public sealed class CitaMantenimientoRepository : ICitaMantenimientoRepository
         return query
             .OrderBy(x => x.FechaInicio)
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<CitaMantenimiento?> CreateIfNoConflictAsync(
+        CitaMantenimiento cita,
+        CancellationToken cancellationToken = default)
+    {
+        const int maxIntentos = 3;
+
+        for (var intento = 1; ; intento++)
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            try
+            {
+                var conflicto = await GetConflictingAppointmentAsync(
+                    cita.JardineroId,
+                    cita.FechaInicio,
+                    cita.FechaFin,
+                    excludeCitaId: null,
+                    cancellationToken);
+
+                if (conflicto is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return conflicto;
+                }
+
+                _db.CitasMantenimiento.Add(cita);
+                await _db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return null;
+            }
+            catch (Exception ex) when (EsConflictoDeSerializacion(ex))
+            {
+                // PostgreSQL aborta una de las transacciones cuando dos lecturas
+                // serializables detectan la misma "fila fantasma" (el horario).
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // La transacción ya fue abortada por el motor.
+                }
+
+                if (intento >= maxIntentos)
+                {
+                    throw new ConflictException(
+                        "Otro usuario está registrando una cita para este jardinero. " +
+                        "Verifica la agenda e intenta nuevamente.");
+                }
+
+                _db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private static bool EsConflictoDeSerializacion(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            // 40001 = serialization_failure, 40P01 = deadlock_detected.
+            if (current is DbException { SqlState: "40001" or "40P01" })
+                return true;
+        }
+
+        return false;
     }
 
     public Task AddAsync(CitaMantenimiento cita, CancellationToken cancellationToken = default) =>

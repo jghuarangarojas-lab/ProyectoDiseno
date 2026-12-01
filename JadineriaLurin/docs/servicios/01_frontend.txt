@@ -32,7 +32,9 @@ del gateway, define los prefijos /api/irrigation, /api/iot, /api/inventory y
 peticiones para añadir Authorization: Bearer <token>. Las únicas rutas que no
 fuerzan cierre de sesión al recibir un 401 son /api/auth/login,
 /api/auth/forgot-password y /api/auth/reset-password; en cualquier otra, un
-401 limpia el almacenamiento local y redirige a /login.
+401 limpia el almacenamiento local y redirige a /login. También se cierra la
+sesión ante un 403 cuyo cuerpo traiga code TOKEN_REVOKED (sesión revocada o
+usuario eliminado), sin confundirlo con un 403 normal de permisos.
 
 La sesión se guarda en localStorage con las claves lurin_auth_token y
 lurin_auth_user. AuthContext expone user, isAuthenticated, login, logout,

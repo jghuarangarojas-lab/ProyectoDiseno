@@ -274,11 +274,42 @@ JWT y autorización:
 | `SUNAT_OSE_ENDPOINT` | *(vacío)* | URL del OSE/PSE; vacío = adaptador mock local |
 | `SUNAT_OSE_TOKEN` | *(vacío)* | Credencial del OSE/PSE |
 | `SUNAT_FORCE_CONTINGENCY` | `false` | Fuerza contingencia para demostraciones |
-| `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` | *(vacíos)* | Requeridos para recuperación de contraseña |
-| `FRONTEND_RESET_PASSWORD_URL` | `http://localhost:3000/reset-password` | URL pública del link de reset (en remoto `http://IP:3000/...`) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USE_STARTTLS` | `mailpit` / `1025` / `false` | SMTP de demostración incluido en el stack (ver nota) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | *(vacíos)* | Credenciales del proveedor real de correo |
+| `FRONTEND_RESET_PASSWORD_URL` | `http://IP:3000/reset-password` | URL **pública** del enlace que recibe el usuario por correo |
 | `VITE_API_GATEWAY_URL` | `http://localhost:5000` | URL pública del gateway (en remoto `http://IP:5000`); requiere rebuild del frontend |
 | `ALLOWED_ORIGINS` / `CORS_ALLOWED_ORIGIN_0` | `http://localhost:3000` | Orígenes exactos del navegador, **con puerto `:3000`** |
 | `TRUSTED_PROXY_IPS` | *(vacío)* | IPs/redes autorizadas a enviar `X-Forwarded-*`; vacío si no hay proxy |
+
+### Recuperación de contraseña: Mailpit (demo) vs. SMTP real
+
+El stack incluye **Mailpit** como servidor SMTP de demostración. Captura los
+correos de recuperación sin credenciales externas y los muestra en una bandeja
+web. El puerto SMTP (`1025`) es interno; la bandeja (`8025`) sólo escucha en
+`127.0.0.1` de la VM para no exponer los tokens al público.
+
+```bash
+# Desde tu equipo: abrir un túnel SSH y visitar http://localhost:8025
+ssh -L 8025:localhost:8025 azureuser@65.52.15.85
+```
+
+Para enviar correos reales, sustituye en `.env` los valores de Mailpit por los
+de tu proveedor (Gmail/Workspace, Outlook, SendGrid, SES, etc.) y reinicia
+`ms-auth`:
+
+```dotenv
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USE_STARTTLS=true
+SMTP_USERNAME=tu-cuenta@gmail.com
+SMTP_PASSWORD=app-password-de-16-caracteres
+FRONTEND_RESET_PASSWORD_URL=http://65.52.15.85:3000/reset-password
+```
+
+Gmail exige un **App Password** (no la contraseña normal) y que `SMTP_FROM`
+coincida con la cuenta autenticada. Si el proveedor no configura credenciales,
+deja `SMTP_HOST` vacío para que la API devuelva un error explícito en lugar de
+un falso "correo enviado".
 
 ## 8. Verificación rápida
 

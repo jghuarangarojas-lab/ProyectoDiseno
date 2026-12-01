@@ -52,19 +52,14 @@ public sealed class CitaService : ICitaService
 
         var inicio = NormalizarUtc(dto.FechaInicio);
         var fin = NormalizarUtc(dto.FechaFin);
+        var ahora = DateTime.UtcNow;
 
-        var conflicto = await _citas.GetConflictingAppointmentAsync(
-            dto.JardineroId,
-            inicio,
-            fin,
-            excludeCitaId: null,
-            cancellationToken);
-
-        if (conflicto is not null)
-            throw new ConflictException(
-                $"El jardinero {dto.JardineroId} ya tiene una cita activa ({conflicto.TipoServicio}) " +
-                $"de {conflicto.FechaInicio:yyyy-MM-dd HH:mm} a {conflicto.FechaFin:yyyy-MM-dd HH:mm} UTC " +
-                $"(cita {conflicto.Id}). Reprograne la visita o asigne otro técnico.");
+        // La agenda no debe aceptar "viajes al pasado": una cita nueva sólo
+        // puede programarse desde el instante actual en adelante.
+        if (inicio < ahora)
+            throw new DomainException(
+                "No se puede agendar una cita en una fecha u hora pasada. " +
+                "Selecciona un horario actual o futuro.");
 
         var cita = CitaMantenimiento.Crear(
             dto.ClienteId,
@@ -75,10 +70,18 @@ public sealed class CitaService : ICitaService
             fin,
             dto.Direccion,
             dto.EstadoPago,
-            DateTime.UtcNow);
+            ahora);
 
-        await _citas.AddAsync(cita, cancellationToken);
-        await _citas.SaveChangesAsync(cancellationToken);
+        // La verificación y la inserción ocurren dentro de una transacción
+        // serializable. Así dos administradores que agendan al mismo jardinero
+        // a la vez no pueden pasar ambos la validación y duplicar la visita.
+        var conflicto = await _citas.CreateIfNoConflictAsync(cita, cancellationToken);
+
+        if (conflicto is not null)
+            throw new ConflictException(
+                $"El jardinero {dto.JardineroId} ya tiene una cita activa ({conflicto.TipoServicio}) " +
+                $"de {conflicto.FechaInicio:yyyy-MM-dd HH:mm} a {conflicto.FechaFin:yyyy-MM-dd HH:mm} UTC " +
+                $"(cita {conflicto.Id}). Reprograne la visita o asigne otro técnico.");
 
         return cita.ToDto();
     }

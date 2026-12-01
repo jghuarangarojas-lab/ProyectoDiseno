@@ -57,10 +57,26 @@ JWT_SECRET_KEY=<aleatorio_de_al_menos_32_caracteres>
 INTERNAL_SERVICE_TOKEN=<aleatorio>
 MQTT_BACKEND_USER=backend
 MQTT_BACKEND_PASSWORD=<aleatorio>
+# Correo de recuperación (demo con Mailpit incluido en docker-compose)
+SMTP_HOST=mailpit
+SMTP_PORT=1025
+SMTP_USE_STARTTLS=false
+SMTP_FROM=noreply@jardinerialurin.pe
+SMTP_FROM_NAME=Jardinería Lurín
 ```
 
 `deploy-cloud.sh` valida todo esto y falla si quedan `CAMBIAR_*`, `DEV_*`,
 `localhost` o `TU_IP_PUBLICA`.
+
+La bandeja de Mailpit se consulta por túnel SSH (no está expuesta a Internet):
+
+```bash
+ssh -L 8025:localhost:8025 azureuser@65.52.15.85
+# luego abrir http://localhost:8025
+```
+
+Para correo real, reemplaza `SMTP_HOST/PORT/USERNAME/PASSWORD` por los del
+proveedor y detén `mailpit`.
 
 ## 2. Levantar el stack
 

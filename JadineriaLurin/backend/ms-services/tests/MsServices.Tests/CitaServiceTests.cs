@@ -17,7 +17,9 @@ public sealed class CitaServiceTests : IDisposable
     private readonly ServicesDbContext _db;
     private readonly CitaService _sut;
     private readonly Guid _jardineroId = Guid.NewGuid();
-    private static readonly DateTime Base = new(2026, 7, 1, 9, 0, 0, DateTimeKind.Utc);
+    // La agenda rechaza fechas pasadas: la base de las pruebas debe ser futura.
+    private static readonly DateTime Base =
+        DateTime.UtcNow.Date.AddDays(7).AddHours(9);
 
     public CitaServiceTests()
     {
@@ -60,6 +62,33 @@ public sealed class CitaServiceTests : IDisposable
 
         Assert.Equal(EstadoCita.Programada, cita.EstadoCita);
         Assert.Equal(_jardineroId, cita.JardineroId);
+    }
+
+    [Fact]
+    public async Task CreateAsync_FechaPasada_LanzaDomainException()
+    {
+        var ayer = DateTime.UtcNow.AddDays(-1);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(
+            () => _sut.CreateAsync(CrearDto(ayer, ayer.AddHours(1))));
+
+        Assert.Contains("pasada", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CreateAsync_MismoJardineroMismoHorarioOtraDireccion_LanzaConflicto()
+    {
+        var primera = CrearDto(Base, Base.AddHours(2));
+        primera.Direccion = "Av. Los Jardines 123, Lurín";
+        await _sut.CreateAsync(primera);
+
+        var segunda = CrearDto(Base, Base.AddHours(2));
+        segunda.Direccion = "Calle Las Flores 456, Lurín";
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(
+            () => _sut.CreateAsync(segunda));
+
+        Assert.Contains("jardinero", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

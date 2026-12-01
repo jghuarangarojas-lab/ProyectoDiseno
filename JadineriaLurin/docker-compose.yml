@@ -3,6 +3,7 @@
 # ----------------------------------------------------------------------------
 # Red privada : lurin_network (bridge)
 # Expuestos   : frontend :3000, api-gateway :5000 y MQTT-TLS :8883 (ESP32 físicos)
+# Local host  : Mailpit :8025 (bandeja SMTP de demo, sólo 127.0.0.1)
 # Internos    : 7 microservicios (8001-8007), postgres (5432), postgres-backup (5432)
 #
 # Base de datos separadas por contenedor:
@@ -141,6 +142,26 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+  # -------------------------------------------------------------------------
+  # Mailpit: SMTP de demostración para recuperación de contraseña. Captura los
+  # correos (no los entrega a Internet) y los muestra en su bandeja web.
+  # La bandeja sólo se publica en 127.0.0.1 para no exponer los tokens:
+  #   ssh -L 8025:localhost:8025 azureuser@65.52.15.85
+  #   http://localhost:8025
+  # Para correo real, cambia SMTP_HOST/PORT/USERNAME/PASSWORD en .env y
+  # detén este contenedor.
+  # -------------------------------------------------------------------------
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: mailpit
+    <<: *service-base
+    environment:
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:8025:8025"
+    expose:
+      - "1025"
 
   mosquitto:
     image: eclipse-mosquitto:2

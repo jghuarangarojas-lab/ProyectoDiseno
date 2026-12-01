@@ -34,8 +34,28 @@ export function forceLogoutAndRedirect(): void {
 }
 
 /**
+ * Detecta la respuesta que emite ms-auth cuando el token sigue siendo válido
+ * criptográficamente pero su sesión fue revocada o el usuario fue eliminado.
+ * No basta con mirar el 403: un 403 normal (sin permiso) no debe cerrar sesión.
+ */
+function isRevokedSessionError(error: AxiosError): boolean {
+  if (error.response?.status !== 403) return false;
+
+  const payload = error.response.data;
+  if (typeof payload === 'string') {
+    return payload.includes('TOKEN_REVOKED');
+  }
+
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    (payload as { code?: string }).code === 'TOKEN_REVOKED'
+  );
+}
+
+/**
  * Inyecta `Authorization: Bearer <token>` en TODAS las peticiones del instance
- * y fuerza el logout ante cualquier 401 de los microservicios.
+ * y fuerza el logout ante un 401 o una sesión revocada (403 TOKEN_REVOKED).
  */
 export function attachAuthInterceptors(instance: AxiosInstance): AxiosInstance {
   instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
@@ -49,7 +69,12 @@ export function attachAuthInterceptors(instance: AxiosInstance): AxiosInstance {
   instance.interceptors.response.use(
     (response) => response,
     (error: AxiosError) => {
-      if (error.response?.status === 401 && !isAuthEndpoint(error.config?.url)) {
+      // Los endpoints públicos de auth devuelven 401 por credenciales inválidas:
+      // eso no significa que una sesión existente haya expirado.
+      if (
+        !isAuthEndpoint(error.config?.url) &&
+        (error.response?.status === 401 || isRevokedSessionError(error))
+      ) {
         forceLogoutAndRedirect();
       }
       return Promise.reject(error);

@@ -120,6 +120,11 @@ export function AppointmentModal({
       return;
     }
 
+    if (inicio.getTime() < Date.now()) {
+      toast.error('No se puede agendar una cita en una fecha u hora pasada.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await servicesApi.createAppointment({
@@ -330,6 +335,7 @@ export function AppointmentModal({
                 id="am-inicio"
                 type="datetime-local"
                 value={fechaInicio}
+                min={toDateTimeLocalValue(new Date().toISOString())}
                 onChange={(event) => setFechaInicio(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
                 required
@@ -344,6 +350,7 @@ export function AppointmentModal({
                 id="am-fin"
                 type="datetime-local"
                 value={fechaFin}
+                min={toDateTimeLocalValue(new Date().toISOString())}
                 onChange={(event) => setFechaFin(event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
                 required
