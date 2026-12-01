@@ -1,0 +1,1103 @@
+============================================================================
+ JARDINERÍA LURÍN SMART — CÓMO FUNCIONA EL IoT EXPLICADO CON ALEGORÍAS
+============================================================================
+ Documento para la demo. Describe los elementos reales del proyecto, sus
+ comportamientos, las herramientas, la comunicación, los flujos, la
+ seguridad, los fallos y los comandos Docker para detener un servicio sin
+ perder datos.
+
+ Versión: 30/11/2026
+ Repositorio: JadineriaLurin
+ Alcance: nodo físico ESP32 + Arduino UNO, broker MQTT, microservicios,
+           PostgreSQL, API Gateway y aplicación web.
+============================================================================
+
+
+1. LA IDEA EN UNA FRASE
+============================================================================
+
+El sistema es una huerta con sistema nervioso propio: el Arduino UNO siente y
+reacciona en el sitio (reflejos), el ESP32 transmite lo que pasa (mensajero),
+el broker reparte los mensajes (central de correos), los microservicios
+deciden y registran (médico y enfermero), la base de datos guarda el historial
+(libro de actas) y la web es la ventana para que una persona mire y actúe.
+
+La clave es que nada depende de una sola pieza: si se cae internet, el UNO
+sigue regando y cerrándose solo; si se cae un microservicio, el broker sigue
+recibiendo y el servicio se recupera al volver; si se cae el broker, el nodo
+reintenta y el UNO aplica su propio freno de emergencia. Lo que sí se pierde
+cuando nadie escucha es la lectura que no llegó a guardarse: por eso el
+broker no es la base de datos.
+
+
+2. ALEGORÍA MAESTRA: LA HUERTA COMO CUERPO VIVO
+============================================================================
+
+Imagina que el jardín es un cuerpo:
+
+  - El ARDUINO UNO es la médula espinal y los reflejos. No piensa en grande,
+    pero reacciona rápido: si la tierra está húmeda cierra la válvula, si ve
+    un obstáculo frena las ruedas, si se queda sin órdenes cierra el relé.
+
+  - El ESP32 es el sistema nervioso y la radio. Tiene Wi-Fi, habla MQTT con
+    TLS y traduce entre el mundo físico (serial) y el mundo de internet.
+
+  - El BROKER MQTT es la central de correos. No decide nada: recibe sobres,
+    los clasifica por dirección (tópico) y los entrega a quien se haya
+    suscrito. También detecta cuándo un remitente desaparece.
+
+  - MS-IOT es el médico que lee la telemetría, la anota en la historia
+    clínica, detecta fiebre (alertas) y avisa al enfermero si hace falta riego.
+
+  - MS-IRRIGATION es el enfermero de la llave. Abre y cierra válvulas, lleva
+    la cuenta de la bomba, espera el acuse de recibo y reintenta si no llega.
+
+  - POSTGRESQL es el libro de actas. Todo lo importante queda escrito: nodos,
+    lecturas, órdenes, sectores, alertas y estados.
+
+  - LA WEB es la ventana del invernadero. Muestra el estado y permite pulsar
+    "Regar", "Detener" o "Emergencia".
+
+  - TLS es el sobre sellado. Aunque el mensajero pase por una carretera
+    pública, nadie puede leer ni alterar lo que va dentro.
+
+  - LA ACL del broker es la lista de invitados. Solo el usuario "backend" y
+    el usuario "esp32" pueden escribir en las direcciones que les tocan.
+
+  - El LAST WILL (LWT) es el testamento del nodo. El ESP32 lo deja escrito al
+    conectarse: "si desaparezco sin despedirme, avisen que me caí".
+
+  - El WATCHDOG es el perro guardián. Si el UNO deja de recibir señales del
+    ESP32, no espera órdenes: cierra la válvula y se reinicia.
+
+  - QoS 1 es la carta certificada. El mensaje se entrega al menos una vez y
+    el receptor acusa recibo; puede llegar duplicado, por eso el backend
+    deduplica los ACK.
+
+  - Las 3 LECTURAS consecutivas son tres testigos. Un solo testigo puede
+    equivocarse (sensor en el aire, cable flojo); tres testigos de acuerdo ya
+    justifican abrir la llave.
+
+  - La GRACIA DE 5 MINUTOS es el enfriamiento de la plancha. Después de que
+    una persona pulsa "Detener", el sistema no vuelve a encender solo de
+    inmediato, aunque el sensor lea sequedad extrema.
+
+
+3. ELEMENTOS DEL SISTEMA
+============================================================================
+
+3.1 Mundo físico (hardware)
+----------------------------
+
+  ESP32 DEVKIT V1
+    - Cerebro de comunicaciones.
+    - Wi-Fi 2.4 GHz.
+    - Habla TLS con el broker en el puerto 8883.
+    - Se conecta al UNO por Serial2 (9600 baudios) con conversor de nivel.
+      RX2 = GPIO16, TX2 = GPIO17.
+    - Publica telemetría, recibe órdenes de válvula y del robot.
+
+  ARDUINO UNO R3
+    - Cerebro de tiempo real.
+    - Lee el sensor de humedad de suelo FC-28 en A1.
+    - Controla el relé de la válvula en el pin 8 (módulo inverso:
+      LOW enciende, HIGH apaga).
+    - Navega con dos LDR en A2/A3 (fototaxis: busca la luz).
+    - Evita obstáculos con HC-SR04: TRIG = 6, ECHO = 7.
+    - Mueve las ruedas con driver MX1508: IN1 = 5, IN2 = 4, IN3 = 2,
+      IN4 = 3 (PWM).
+    - Muestra estado en LCD I2C 0x27 (16x2).
+    - Usa LED RGB en 10/11/12 y buzzer en 9.
+    - Tiene su propio fail-safe: temporizador máximo de válvula y watchdog.
+
+  SENSOR FC-28 (humedad de suelo)
+    - Calibración verificada: 1023 = seco al aire, 247 = sustrato húmedo.
+    - El UNO convierte la lectura cruda a porcentaje y la envía al ESP32.
+
+  RELÉ Y VÁLVULA
+    - El relé es la mano que abre o cierra el paso de agua.
+    - La válvula tiene un máximo físico de 15 minutos por orden (fail-safe).
+    - Al arrancar, el sistema deja el relé cortado: nunca arranca regando.
+
+  ALIMENTACIÓN
+    - El ESP32 y el UNO deben tener alimentación estable y preferiblemente
+      separada. Un brownout por compartir cargador se confunde con un fallo
+      de red.
+
+3.2 Mundo de comunicaciones
+----------------------------
+
+  BROKER MQTT (Eclipse Mosquitto 2)
+    - Contenedor "mosquitto".
+    - Puerto 1883: solo red interna de Docker (microservicios).
+    - Puerto 8883: público con TLS para los ESP32.
+    - Usuarios: "backend" y "esp32".
+    - ACL por tópicos: cada usuario solo puede leer/escribir lo suyo.
+    - Healthcheck interno con mosquitto_sub sobre 1883.
+
+  TLS
+    - Certificado de la CA y certificado del servidor para la IP pública.
+    - El ESP32 lleva la CA embebida en el firmware (MQTT_CA_CERT).
+    - El broker negocia TLSv1.2 con cifrado ECDHE-RSA-AES256-GCM-SHA384.
+    - Sin TLS no se acepta la conexión en 8883.
+
+3.3 Mundo de software (backend)
+--------------------------------
+
+  API GATEWAY (YARP)
+    - Contenedor "api-gateway", puerto público 5000.
+    - Punto único de entrada para la web.
+    - Rate limiting por IP, timeouts y health checks.
+    - Rutas /health, /health/live, /health/ready.
+
+  MS-AUTH (8001)
+    - Login, usuarios, roles y tokens.
+    - Demo: admin@JLADMIN / Admin123! (cambiar en producción).
+
+  MS-INVENTORY (8002)
+    - Inventario de productos y materiales del vivero.
+
+  MS-IOT (8003)
+    - Worker MQTT: se suscribe a vivero/telemetria/+ y iot/lastwill/+.
+    - Valida, guarda y evalúa cada lectura.
+    - Mantiene el estado de cada nodo (Conectado / Desconectado).
+    - Barre nodos obsoletos cada 10 s; a los 45 s sin datos los marca
+      desconectados y genera alerta.
+    - Aplica la regla de 3 lecturas y pide riego automático.
+    - Expone /api/devices, /api/telemetry, /api/alerts, etc.
+
+  MS-IRRIGATION (8004)
+    - Orquesta sectores, órdenes de riego y bomba.
+    - Publica OPEN/CLOSE en vivero/valvulas/{sector}/cmd con QoS 1.
+    - Escucha ACK OPENED/CLOSED en vivero/valvulas/{sector}/ack.
+    - Reintenta CLOSE con backoff; si se agota, marca FalloHardware.
+    - Implementa Detener por sector, Emergencia global y reset.
+    - Aplica la gracia de 5 minutos tras una detención manual.
+
+  MS-COMMERCIAL (8005), MS-SERVICES (8006), MS-DELIVERY (8007)
+    - Ventas, servicios y entregas. No participan en el lazo de riego,
+      pero forman parte del mismo stack y del mismo gateway.
+
+  POSTGRESQL
+    - Contenedor "postgres", puerto 5432 solo interno.
+    - Base: lurin_smart.
+    - Tablas clave: iot.iot_devices, iot.telemetry_records,
+      irrigation.sectores_riego, irrigation.ordenes_riego.
+    - No está publicado a internet; se entra por docker compose exec.
+
+  REDIS
+    - Contenedor "redis", puerto 6379 interno. Apoyo de cache/estado.
+
+  RESPALDOS
+    - "postgres-backup" y "db-backup-sync" protegen el libro de actas.
+
+  FRONTEND
+    - Contenedor "frontend", puerto público 3000 (Nginx).
+    - Interfaz web para operar y visualizar.
+
+3.4 Identidad del nodo de la demo
+----------------------------------
+
+  deviceCode : ESP32-01
+  sector     : SEC-01
+  MAC        : 00:70:07:E5:9C:64
+  IP local   : 10.40.125.92 (puede cambiar si el hotspot reasigna)
+  Broker     : 65.52.15.85:8883 (TLS)
+  Base       : lurin_smart
+  Tabla      : iot.iot_devices
+
+  Importante: el backend identifica el nodo por MAC. Si la MAC no está
+  registrada, descarta la telemetría. Si el nodo está con activo = false,
+  también la ignora. Por eso, cuando "no llega nada", hay que revisar tres
+  cosas: MAC, activo y last_seen_at_utc.
+
+
+4. COMPORTAMIENTOS: QUÉ HACE CADA PIEZA
+============================================================================
+
+4.1 Al arrancar
+----------------
+
+  UNO:
+    - Configura pines.
+    - Deja el relé cortado (estado seguro).
+    - Arranca LCD, LED y buzzer.
+    - Empieza la navegación por LDR y la vigilancia del HC-SR04.
+    - No ejecuta ninguna secuencia automática de motores al arrancar.
+
+  ESP32:
+    - Imprime "=== ESP32-01: arrancando ===".
+    - Conecta Wi-Fi con backoff (1, 2, 4, 8, 16, 30 s).
+    - Espera IP y muestra "Wi-Fi conectado. IP local: ...".
+    - Conecta al broker por TLS en 8883 como usuario "esp32".
+    - Registra su Last Will en iot/lastwill/ESP32-01.
+    - Se suscribe a:
+        vivero/valvulas/SEC-01/cmd
+        vivero/robot/ESP32-01/cmd
+    - Empieza a puentear el serial del UNO.
+
+  Backend:
+    - MS-IOT ya está suscrito a vivero/telemetria/+ e iot/lastwill/+.
+    - MS-IRRIGATION ya está suscrito a los ACK de válvula.
+
+4.2 Telemetría (el latido)
+---------------------------
+
+  Cada 2 segundos, aproximadamente:
+
+    UNO  --"DATA,<suelo%>,<luz>"-->  ESP32
+    ESP32 --JSON por MQTT QoS 0-->   vivero/telemetria/ESP32-01
+    MS-IOT --valida y guarda-->      iot.telemetry_records
+    MS-IOT --actualiza estado-->     iot.iot_devices (Conectado, last_seen)
+    MS-IOT --empuja a la web-->      tablero en tiempo real
+
+  Payload real de telemetría:
+
+    {
+      "macAddress": "00:70:07:E5:9C:64",
+      "codigoSector": "SEC-01",
+      "humedadSuelo": 33.5,
+      "temperaturaAire": 24.0,
+      "humedadAire": 55.0,
+      "bateriaPorcentaje": 100,
+      "voltajeBateria": 5.00,
+      "ipLocal": "10.40.125.92"
+    }
+
+  Aclaración honesta: NO hay DHT22 ni sensor de batería. temperaturaAire,
+  humedadAire, bateriaPorcentaje y voltajeBateria son constantes
+  documentadas en secrets.example.h. Se envían para cumplir el contrato,
+  pero no son mediciones reales. La única medición física es humedadSuelo.
+
+  Validaciones antes de publicar:
+    - Descarta NaN, Infinity, -999 y valores fuera de rango.
+    - Si el MQTT no está conectado, no publica y lo dice por serial:
+      "MQTT desconectado: telemetría no publicada".
+
+  Validaciones antes de guardar (MS-IOT):
+    - La MAC debe existir en iot.iot_devices.
+    - El nodo debe tener activo = true.
+    - Si no hay regla para el sector, crea una por defecto:
+      mínimo 30 %, máximo 70 %, alerta de temperatura 30 °C.
+
+4.3 Regla de las 3 lecturas (los tres testigos)
+-----------------------------------------------
+
+  - Cada lectura por debajo del mínimo suma 1.
+  - Al llegar a 3 consecutivas, con riego automático habilitado, se dispara
+    una orden automática y el contador vuelve a 0.
+  - Una lectura por encima del mínimo reinicia el contador.
+  - Esto evita que un pico aislado (sensor en el aire, cable suelto) abra la
+    válvula.
+  - Entre disparos automáticos hay un enfriamiento de 5 minutos; si se
+    intenta antes, no se marca la orden como solicitada ni se genera alerta
+    falsa.
+  - Si la batería reportada es <= 20 %, MS-IOT genera alerta de batería baja
+    (el umbral legacy es 15 %).
+  - El disparo se envía a MS-IRRIGATION como orden AutomaticoIoT.
+
+4.4 Riego automático (el enfermero decide)
+-------------------------------------------
+
+  1. MS-IOT detecta 3 lecturas bajas.
+  2. Llama a MS-IRRIGATION con POST /api/irrigation/orders/automatic,
+     enviando sector, humedad y duración.
+  3. MS-IRRIGATION valida:
+       - ¿Bomba en parada de emergencia? No abre.
+       - ¿Sector en mantenimiento? No abre.
+       - ¿Cupo de válvulas simultáneas lleno? No abre.
+       - ¿Está en gracia de detención manual? Suprime la orden.
+  4. Publica OPEN en vivero/valvulas/SEC-01/cmd (QoS 1) con:
+       ordenRiegoId, commandId, durationSeconds y origen AutomaticoIoT.
+  5. El ESP32 lo recibe y lo reenvía al UNO por serial:
+       OPEN,<orden>,<commandId>,<segundos>,AutomaticoIoT
+  6. El UNO enciende el relé (LOW), arma su temporizador físico y responde
+     ACK OPENED.
+  7. El ESP32 publica el ACK en vivero/valvulas/SEC-01/ack.
+  8. MS-IRRIGATION marca la orden como EnEjecucion.
+  9. Al vencer la duración, MS-IRRIGATION publica CLOSE.
+ 10. El UNO apaga el relé, responde ACK CLOSED y el ciclo termina.
+
+  Cierre local por humedad:
+    - Si el FC-28 llega a >= 45 % durante un riego AutomaticoIoT, el UNO
+      cierra la válvula por su cuenta y publica CLOSED. Es el reflejo del
+      cuerpo: no espera a que el cerebro remoto se entere.
+    - En un riego ManualUsuario, la orden manual gana: riega toda la
+      duración aunque el sensor lea 100 %.
+
+4.5 Riego manual (la persona manda)
+------------------------------------
+
+  - La web llama al gateway y este a MS-IRRIGATION.
+  - La orden nace con origen ManualUsuario.
+  - La apertura sigue siendo solo por OPEN del backend: la web no habla
+    directo con el ESP32. Así se respetan cupos, mantenimiento y emergencia.
+  - El cierre local por humedad NO aplica al riego manual.
+  - La válvula conserva su máximo físico de 15 minutos.
+
+4.6 Detener un sector (el botón rojo)
+--------------------------------------
+
+  Detener no pregunta si el suelo está seco. Cierra.
+
+  1. Registra la detención manual con hora UTC, aunque no hubiera orden
+     activa. Esto inicia la gracia de 5 minutos.
+  2. Si hay una orden EnEjecucion, publica CLOSE.
+  3. Si hay una orden PendienteAck (pudo abrirse sin que llegara el ACK
+     OPEN), fuerza CLOSE igualmente.
+  4. La orden no se da por terminada hasta recibir ACK CLOSED.
+  5. Si el ACK no llega, MS-IRRIGATION reintenta con backoff y, al agotar
+     intentos, marca FalloHardware y libera el cupo de la bomba.
+
+  Regla de oro: una orden Detener cierra aunque el FC-28 lea 0 %. La
+  humedad no es condición para cerrar.
+
+4.7 Emergencia global (el cortacorrientes)
+-------------------------------------------
+
+  1. Activa parada de emergencia en la bomba.
+  2. Recorre todas las órdenes pendientes y en ejecución.
+  3. Fuerza CLOSE en cada sector.
+  4. Registra detención manual en cada sector (inicia gracia de 5 min).
+  5. Genera alerta PARADA_EMERGENCIA.
+  6. Bloquea nuevas aperturas hasta que se haga Reset de emergencia.
+  7. Los cierres siguen intentándose aunque el ACK tarde.
+
+4.8 Gracia de 5 minutos (el enfriamiento)
+------------------------------------------
+
+  - Se cuenta desde que la persona pulsa Detener o Emergencia.
+  - Durante esos 5 minutos, MS-IRRIGATION suprime cualquier orden
+    AutomaticoIoT para ese sector.
+  - Devuelve un estado "SuprimidaGraciaDetencion" con los segundos
+    restantes; no finge que regó.
+  - El riego manual sigue disponible de inmediato.
+  - Motivo: evitar que un sensor en aire seco (0 %) dispare otra apertura
+    tres lecturas después de una parada humana.
+
+4.9 Robot con ruedas (el canal de la tercera app)
+--------------------------------------------------
+
+  Tópicos:
+    vivero/robot/ESP32-01/cmd     app  -> ESP32
+    vivero/robot/ESP32-01/ack     ESP32 -> app
+    vivero/robot/ESP32-01/status  ESP32 -> app
+
+  Comandos:
+    {"action":"MOVE","direction":"ADVANCE","speed":180,
+     "durationMs":1500,"commandId":"cmd-1"}
+    {"action":"STOP","commandId":"cmd-2"}
+
+  Direcciones: ADVANCE, REVERSE, LEFT, RIGHT.
+  Límites: speed 0-255 (0 -> 180), durationMs 100-15000 (por defecto 1000).
+  El ESP32 reenvía al UNO:
+    WHEELS,<commandId>,MOVE,<dirección>,<velocidad>,<ms>
+    WHEELS,<commandId>,STOP
+  El UNO responde:
+    WACK,<commandId>,<OK|BLOQUEADO|FIN>,<distanciaCm>
+
+  Seguridad local:
+    - HC-SR04 a <= 20 cm: parada inmediata, ACK BLOQUEADO, buzzer y LED rojo.
+    - Solo se permite REVERSE mientras haya obstáculo.
+    - Máximo 15 s por comando remoto.
+    - Al vencer la duración o recibir STOP, vuelve la navegación LDR.
+    - El mando remoto solo tiene prioridad mientras dura; el HC-SR04 siempre
+      puede detenerlo.
+
+4.10 Navegación por LDR (los ojos de la planta)
+------------------------------------------------
+
+  - Dos sensores de luz en A2/A3.
+  - Tolerancia 60, luz mínima 250.
+  - Si un lado recibe más luz, gira hacia él; si ambos están oscuros, busca.
+  - Es la lógica original del robot y se conserva.
+  - No hay secuencia automática de motores al arrancar.
+
+4.11 Desconexión y watchdog (cuando algo se cae)
+-------------------------------------------------
+
+  ESP32 sin Wi-Fi:
+    - Backoff exponencial y reintento.
+    - El MQTT se cae con él; no publica telemetría.
+    - El UNO sigue regando/cerrando por su cuenta.
+
+  ESP32 sin MQTT:
+    - state = -2 significa MQTT_CONNECT_FAILED.
+    - state = 4/5 serían credenciales no válidas o no autorizado.
+    - -2 no es ACL ni contraseña: es que no se completó la conexión.
+
+  ESP32 desaparece sin despedirse:
+    - El broker publica el Last Will en iot/lastwill/ESP32-01.
+    - MS-IOT lo registra y marca el nodo como desconectado.
+
+  Nodo sin telemetría:
+    - Barrido cada 10 s.
+    - A los 45 s sin datos, MS-IOT marca Desconectado, guarda last_seen y
+      genera alerta HARDWARE_DISCONNECTED.
+
+  UNO sin ESP32:
+    - Si deja de recibir PING/órdenes, su watchdog cierra el relé.
+    - Si una orden OPEN supera el máximo (15 min), cierra igualmente.
+    - El relé nunca queda energizado por un fallo de comunicación.
+
+  Broker caído:
+    - Los microservicios reintentan cada 5 s.
+    - Los ESP32 reintentan con backoff.
+    - El UNO mantiene sus reflejos locales.
+
+  MS-IOT caído:
+    - El broker retiene la última voluntad y los mensajes QoS según sesión.
+    - No se guardan lecturas nuevas hasta que vuelva.
+    - La web pierde el tablero en vivo, pero la operación física continúa.
+
+  PostgreSQL caído:
+    - MS-IOT e MS-IRRIGATION fallan al guardar; Docker los reinicia.
+    - Los datos en vuelo pueden perderse.
+    - Por eso existen postgres-backup y db-backup-sync.
+
+  Internet caído:
+    - El nodo no alcanza 65.52.15.85.
+    - El UNO sigue operando localmente.
+    - Al volver la red, el ESP32 reconecta y reanuda telemetría.
+
+
+5. HERRAMIENTAS UTILIZADAS
+============================================================================
+
+  FÍSICAS
+    - ESP32 DEVKIT V1, Arduino UNO R3.
+    - FC-28, HC-SR04, LDR x2, relé 5 V, driver MX1508, LCD I2C, LED RGB,
+      buzzer, conversor de nivel, fuente/USB.
+
+  FIRMWARE
+    - Arduino IDE.
+    - Paquete de placas "esp32" de Espressif.
+    - Librería PubSubClient (Nick O'Leary) sobre WiFiClientSecure.
+    - WiFi.h, WiFiClientSecure.h, ArduinoJson o parsing manual según sketch.
+    - Monitor Serie para diagnóstico.
+    - Cable USB y, para el UNO, cuidado de no usar el pin 0/1 mientras se
+      graba (el ESP32 usa Serial2).
+
+  BACKEND
+    - .NET / ASP.NET Core para los microservicios.
+    - MQTTnet para cliente MQTT en MS-IOT y MS-IRRIGATION.
+    - Entity Framework Core para PostgreSQL.
+    - YARP para el API Gateway.
+    - Nginx para el frontend.
+    - Redis para apoyo de estado/cache.
+
+  INFRAESTRUCTURA
+    - Docker y Docker Compose.
+    - Ubuntu en Azure VM.
+    - Mosquitto 2 con TLS y ACL.
+    - PostgreSQL con respaldos.
+    - SSH con clave .pem.
+    - Healthchecks de Docker y endpoints /health.
+
+  OPERACIÓN
+    - docker compose ps / logs / exec.
+    - psql para consultar la base.
+    - curl o navegador para health checks.
+    - Monitor Serie para el nodo.
+    - Test-NetConnection (Windows) para probar puertos.
+
+
+6. COMUNICACIÓN: TÓPICOS, PAYLOADS Y CALIDAD
+============================================================================
+
+6.1 Mapa de tópicos
+--------------------
+
+  TELEMETRÍA
+    vivero/telemetria/ESP32-01
+      Dirección: ESP32 -> broker -> MS-IOT
+      Calidad: QoS 0 desde el firmware (muestra cada 2 s).
+      Uso: humedad de suelo y estado del nodo.
+
+  VÁLVULA — COMANDO
+    vivero/valvulas/SEC-01/cmd
+      Dirección: MS-IRRIGATION -> broker -> ESP32
+      Calidad: QoS 1.
+      Uso: OPEN / CLOSE.
+
+  VÁLVULA — ACK
+    vivero/valvulas/SEC-01/ack
+      Dirección: ESP32 -> broker -> MS-IRRIGATION
+      Calidad: QoS 1.
+      Uso: OPENED / CLOSED con ordenRiegoId.
+
+  ROBOT — COMANDO
+    vivero/robot/ESP32-01/cmd
+      Dirección: app de robot -> broker -> ESP32
+      Calidad: QoS 1.
+
+  ROBOT — ACK
+    vivero/robot/ESP32-01/ack
+      Dirección: ESP32 -> broker -> app
+      Calidad: QoS 1.
+
+  ROBOT — ESTADO
+    vivero/robot/ESP32-01/status
+      Dirección: ESP32 -> broker -> app
+      Uso: distancia, obstáculo, estado, luz, riego sugerido.
+
+  LAST WILL
+    iot/lastwill/ESP32-01
+      Dirección: broker -> MS-IOT (solo si el nodo muere sin despedirse).
+      Uso: detectar caída abrupta.
+
+6.2 Ejemplos de payload
+------------------------
+
+  Telemetría:
+    {"macAddress":"00:70:07:E5:9C:64","codigoSector":"SEC-01",
+     "humedadSuelo":33.5,"temperaturaAire":24.0,"humedadAire":55.0,
+     "bateriaPorcentaje":100,"voltajeBateria":5.00,
+     "ipLocal":"10.40.125.92"}
+
+  Comando de válvula (campos reales):
+    {"commandId":"...","ordenRiegoId":"...","codigoSector":"SEC-01",
+     "action":"OPEN","durationSeconds":300,"origen":"AutomaticoIoT",
+     "timestamp":"2026-11-30T05:00:00Z"}
+
+  ACK de válvula (campos reales):
+    {"ordenRiegoId":"...","codigoSector":"SEC-01","actionAck":"OPENED",
+     "relayState":true,"receivedAtUtc":"2026-11-30T05:00:01Z",
+     "commandId":"..."}
+
+  Last Will:
+    {"deviceCode":"ESP32-01",
+     "reason":"ESP32 desconectado abruptamente (mac ...)"}
+
+  Robot:
+    {"action":"MOVE","direction":"ADVANCE","speed":180,
+     "durationMs":1500,"commandId":"cmd-1"}
+
+6.3 Puerto y seguridad de transporte
+-------------------------------------
+
+  - 8883/TCP público, TLS obligatorio, para ESP32.
+  - 1883/TCP solo dentro de la red Docker, para microservicios.
+  - El certificado cubre la IP pública 65.52.15.85.
+  - El ESP32 valida la CA; no usa "insecure".
+  - Si el handshake TLS no completa, el broker no autentica al cliente.
+
+6.4 Comunicación serie UNO <-> ESP32
+-------------------------------------
+
+  Velocidad: 9600 baudios, 8N1, con conversor de nivel.
+
+  UNO -> ESP32:
+    DATA,<suelo%>,<luz>
+    ROBOT,<distancia>,<obstáculo>,<estado>,<riegoSugerido>,<luzIzq>,<luzDer>
+    ACK,<OPENED|CLOSED>,<orden>,<commandId>,<relayState>
+    WACK,<commandId>,<estado>,<distancia>
+
+  ESP32 -> UNO:
+    PING
+    OPEN,<orden>,<commandId>,<segundos>,<origen>
+    CLOSE,<orden>,<commandId>
+    WHEELS,<commandId>,MOVE,<dirección>,<velocidad>,<ms>
+    WHEELS,<commandId>,STOP
+
+  Diagnóstico actual:
+    - DEBUG_UNO_BYTES = 1 imprime cada byte en hexadecimal.
+    - "DATA detectado" confirma que el ESP32 está decodificando bien.
+    - El volcado hexadecimal es temporal; volver a 0 al terminar.
+
+
+7. FLUJOS COMPLETOS, PASO A PASO
+============================================================================
+
+7.1 Flujo de telemetría
+------------------------
+
+  FC-28 -> UNO -> Serial2 -> ESP32 -> TLS -> Mosquitto
+        -> MS-IOT -> PostgreSQL
+        -> Web (tablero)
+
+  Si falla cualquier eslabón, el siguiente no inventa datos: el nodo se
+  marca desconectado y se genera alerta.
+
+7.2 Flujo de riego automático
+------------------------------
+
+  3 lecturas bajas -> MS-IOT -> MS-IRRIGATION -> OPEN -> ESP32 -> UNO
+  -> relé ON -> ACK OPENED -> MS-IRRIGATION
+  -> temporizador -> CLOSE -> ESP32 -> UNO -> relé OFF -> ACK CLOSED
+
+7.3 Flujo de riego manual
+--------------------------
+
+  Web -> Gateway -> MS-IRRIGATION -> OPEN (ManualUsuario) -> ESP32 -> UNO
+  -> relé ON -> ACK OPENED -> ... -> CLOSE -> ACK CLOSED
+
+7.4 Flujo Detener
+------------------
+
+  Web -> MS-IRRIGATION:
+    - registra detención manual (gracia 5 min)
+    - publica CLOSE (forzado si está pendiente)
+    - espera ACK CLOSED
+    - reintenta si no llega
+    - si agota, FalloHardware y libera cupo
+
+7.5 Flujo Emergencia
+---------------------
+
+  Web -> MS-IRRIGATION:
+    - parada de emergencia de bomba
+    - CLOSE forzado en todas las órdenes
+    - detención manual en todos los sectores
+    - alerta PARADA_EMERGENCIA
+    - bloqueo de aperturas hasta reset
+
+7.6 Flujo de caída y recuperación
+----------------------------------
+
+  Caída:
+    ESP32 deja de publicar
+      -> 45 s sin datos
+      -> MS-IOT marca Desconectado
+      -> alerta HARDWARE_DISCONNECTED
+      -> web muestra el nodo en rojo
+
+  Recuperación:
+    ESP32 reconecta
+      -> publica telemetría
+      -> MS-IOT ve wasOffline
+      -> actualiza a Conectado
+      -> notifica a la web
+
+  Si murió sin despedirse:
+    El broker publica el Last Will y MS-IOT lo usa como evidencia extra.
+
+
+8. SEGURIDAD
+============================================================================
+
+8.1 Transporte
+---------------
+  - TLS en 8883 con CA validada.
+  - 1883 no se publica a internet.
+  - Certificado ligado a la IP pública; si la IP cambia, hay que regenerar.
+
+8.2 Identidad y permisos
+--------------------------
+  - Usuario "esp32": escribe solo su telemetría, sus ACK, su status y su
+    last will; lee solo los comandos de válvula y robot.
+  - Usuario "backend": lee y escribe vivero/# y lee $SYS/# para healthcheck.
+  - La ACL impide que un nodo escriba en el tópico de otro o en el de la web.
+
+8.3 Credenciales
+-----------------
+  - secrets.h no se lee ni se comparte; solo se edita secrets.example.h.
+  - La contraseña de demo del login debe cambiarse en producción.
+  - El puerto 8883 debe restringirse a la IP real del hotspot tras la demo.
+  - No se debe publicar PostgreSQL (5432) ni Redis (6379).
+
+8.4 Reglas de operación seguras
+--------------------------------
+  - Relé cortado al arranque.
+  - Cierre por watchdog y por tiempo máximo.
+  - Detener/Emergencia cierran aunque el sensor lea 0 %.
+  - Gracia de 5 min contra reaperturas automáticas.
+  - Deduplicación de ACK para tolerar QoS 1.
+  - Límite de válvulas simultáneas y tiempo de enfriamiento de bomba.
+
+8.5 Riesgos conocidos de la demo
+---------------------------------
+  - Hotspot de celular inestable: puede cortar clientes o no completar TLS.
+  - 8883 abierto al mundo hasta terminar la demo.
+  - Credenciales de demo visibles en documentación.
+  - Temperatura, humedad de aire y batería son constantes, no sensores.
+
+
+9. FALLOS TÍPICOS Y CÓMO SE LEEN
+============================================================================
+
+  Síntoma: el monitor muestra "MQTT desconectado (state=-2)".
+  Lectura: MQTT_CONNECT_FAILED. No es ACL ni contraseña. El TCP/TLS no
+  completó. Revisar red, hotspot, firewall y logs del broker.
+
+  Síntoma: state=4 o state=5.
+  Lectura: credenciales incorrectas o usuario no autorizado. Revisar
+  MQTT_USER/MQTT_PASSWORD y la ACL.
+
+  Síntoma: el broker muestra "New connection ... 8883" y a los 30 s
+  "disconnected: exceeded timeout", sin "negotiated TLSv1.2".
+  Lectura: llegó el TCP, pero no llegó el ClientHello TLS. El cliente o la
+  red están bloqueando/perdiendo el handshake. No es la CA.
+
+  Síntoma: el broker muestra "negotiated TLSv1.2" y a los 4-5 s
+  "connection closed by client".
+  Lectura: el ESP32 conectó y luego cerró. Suele coincidir con un microcorte
+  de Wi-Fi o un reinicio del módulo.
+
+  Síntoma: "session taken over".
+  Lectura: dos conexiones con el mismo clientId. Puede ser un reinicio del
+  ESP32 o dos instancias. Verificar que no haya otro dispositivo con
+  ESP32-01.
+
+  Síntoma: la telemetría no aparece en la base.
+  Revisar en orden:
+    1. ¿El monitor dice "Telemetría publicada"?
+    2. ¿El broker ve al usuario esp32?
+    3. ¿La MAC existe en iot.iot_devices?
+    4. ¿activo = true?
+    5. ¿last_seen_at_utc avanza?
+    6. ¿MS-IOT está healthy?
+    7. ¿Hay filas nuevas en iot.telemetry_records?
+
+  Síntoma: el nodo figura Desconectado aunque el ESP32 esté encendido.
+  Lectura: no están llegando lecturas válidas. Puede ser MAC no registrada,
+  activo = false, telemetría descartada por rango o MS-IOT caído.
+
+  Síntoma: la válvula no cierra.
+  Lectura: revisar ACK CLOSED, reintentos, FalloHardware, relé inverso,
+  alimentación y watchdog del UNO. Detener/Emergencia no dependen del
+  FC-28; si no cierra, es comunicación o hardware.
+
+  Síntoma: el robot no obedece.
+  Lectura: revisar tópico robot, commandId, distancia del HC-SR04 (<= 20 cm
+  bloquea), duración y retorno a LDR.
+
+  Síntoma: el ESP32 reinicia solo.
+  Lectura: brownout por alimentación, watchdog, o crash. Revisar fuente USB
+  y Monitor Serie a 115200.
+
+
+10. DIAGNÓSTICO: COMANDOS ÚTILES
+============================================================================
+
+10.1 En la VM (SSH)
+--------------------
+
+  ssh -i "C:\Users\Lenovo\Desktop\DC\claveazure.pem" azureuser@65.52.15.85
+
+  BASE="$HOME/ProyectoDiseno/JadineriaLurin"
+  cd "$BASE"
+
+  Ver estado de contenedores:
+    docker compose ps
+
+  Ver logs del broker:
+    docker compose logs --tail=200 mosquitto
+
+  Ver solo conexiones y TLS:
+    docker compose logs --tail=300 mosquitto | grep -E "New connection|TLS|disconnected|Denied"
+
+  Ver logs de IoT:
+    docker compose logs --tail=200 ms-iot
+
+  Ver logs de riego:
+    docker compose logs --tail=200 ms-irrigation
+
+  Entrar a PostgreSQL (no está publicado):
+    docker compose exec -T postgres psql -U postgres -d lurin_smart
+
+  Consultar el nodo:
+    docker compose exec -T postgres psql -U postgres -d lurin_smart \
+      -P pager=off \
+      -c "select device_code, ip_local, activo, estado_conexion,
+                 last_seen_at_utc
+          from iot.iot_devices
+          where device_code = 'ESP32-01';"
+
+  Contar telemetría:
+    docker compose exec -T postgres psql -U postgres -d lurin_smart \
+      -P pager=off \
+      -c "select count(*) from iot.telemetry_records;"
+
+  Últimas lecturas:
+    docker compose exec -T postgres psql -U postgres -d lurin_smart \
+      -P pager=off \
+      -c "select device_code, humidity_percentage, recorded_at_utc
+          from iot.telemetry_records
+          order by recorded_at_utc desc
+          limit 10;"
+
+  Nota: en scripts por SSH, agregar </dev/null al final de psql para que no
+  consuma las líneas siguientes del script.
+
+10.2 Health checks externos
+----------------------------
+
+  http://65.52.15.85:5000/health/live
+  http://65.52.15.85:5000/health/ready
+  http://65.52.15.85:5000/api/auth/health
+  http://65.52.15.85:3000/healthz
+
+  Puertos esperados desde internet:
+    3000  -> abierto (web)
+    5000  -> abierto (gateway)
+    8883  -> abierto (MQTT TLS)
+    1883  -> cerrado (solo interno)
+    5432  -> cerrado
+    6379  -> cerrado
+
+  En Windows:
+    Test-NetConnection 65.52.15.85 -Port 8883
+
+10.3 En el nodo
+----------------
+
+  - Abrir Monitor Serie a 115200.
+  - Confirmar:
+      "=== ESP32-01: arrancando ==="
+      "Wi-Fi conectado. IP local: ..."
+      "MQTT TLS conectado"
+      "Suscrito a vivero/valvulas/SEC-01/cmd (QoS 1)"
+      "DATA detectado"
+      "Telemetría publicada: suelo=...%"
+  - Si aparece "MQTT desconectado: telemetría no publicada", el enlace MQTT
+    no está listo; no es un problema del FC-28.
+  - Si aparece "Wi-Fi desconectado. Reintentando...", el hotspot soltó al
+    nodo. Probar 2.4 GHz, WPA2, sin filtro MAC y con alimentación estable.
+
+
+11. DOCKER: DETENER (TUMBAR) Y VOLVER A LEVANTAR UN SERVICIO
+============================================================================
+
+11.1 Regla de oro
+------------------
+
+  Usar SIEMPRE:
+    docker compose stop <servicio>
+    docker compose start <servicio>
+    docker compose restart <servicio>
+
+  NUNCA usar en la demo:
+    docker compose down -v
+
+  Analogía: "stop" apaga el motor y deja el tráiler en el patio; "down -v"
+  desmonta el tráiler y quema los cajones donde están las actas. Los
+  volúmenes contienen PostgreSQL; si se borran, se pierde la historia.
+
+  "docker compose down" (sin -v) tampoco es necesario para una caída
+  simulada: borra contenedores y red, y obliga a reconstruir todo. Para
+  demostrar resiliencia, basta con stop/start.
+
+11.2 Comandos, con su alegoría
+-------------------------------
+
+  Ver el reparto:
+    docker compose ps
+
+  Detener un servicio (simular caída limpia):
+    docker compose stop mosquitto
+    docker compose stop ms-iot
+    docker compose stop ms-irrigation
+    docker compose stop postgres
+
+  Volver a levantarlo (sin perder datos):
+    docker compose start mosquitto
+    docker compose start ms-iot
+    docker compose start ms-irrigation
+    docker compose start postgres
+
+  Reiniciar (apagar y encender en un solo gesto):
+    docker compose restart ms-iot
+    docker compose restart mosquitto
+
+  Congelar sin matar (pausa el proceso, mantiene el contenedor):
+    docker compose pause ms-iot
+    docker compose unpause ms-iot
+
+  Cortar de golpe (equivale a tirar del cable; Docker lo reinicia si la
+  política es unless-stopped):
+    docker kill ms-iot
+
+  Levantar un servicio que se detuvo, sin tocar los demás:
+    docker compose up -d mosquitto
+    docker compose up -d ms-iot
+
+  Ver qué pasó:
+    docker compose logs -f --tail=100 mosquitto
+    docker compose logs -f --tail=100 ms-iot
+
+  Ejecutar algo dentro de un contenedor:
+    docker compose exec -T postgres psql -U postgres -d lurin_smart
+    docker compose exec ms-iot sh
+
+  Equivalente con el nombre del contenedor:
+    docker stop ms-iot
+    docker start ms-iot
+    docker restart ms-iot
+
+11.3 Qué esperar al tumbar cada pieza
+--------------------------------------
+
+  stop mosquitto:
+    - El ESP32 pierde MQTT y reintenta.
+    - MS-IOT y MS-IRRIGATION quedan sin broker y reintentan cada 5 s.
+    - La web sigue arriba, pero no hay datos nuevos.
+    - El UNO mantiene sus reflejos y su watchdog.
+    - Al hacer start, todo reconecta solo.
+
+  stop ms-iot:
+    - El broker sigue recibiendo telemetría.
+    - No se guardan lecturas nuevas ni se evalúan reglas.
+    - No se marca offline mientras esté caído.
+    - Al volver, retoma la suscripción.
+
+  stop ms-irrigation:
+    - No se publican OPEN/CLOSE nuevos.
+    - Si había una válvula abierta, el UNO la cierra por tiempo máximo.
+    - Al volver, reconcilia órdenes activas y envía CLOSE.
+
+  stop postgres:
+    - MS-IOT e MS-IRRIGATION fallan al guardar.
+    - Docker puede reiniciarlos según su política.
+    - Los datos en vuelo pueden perderse.
+    - Al volver, revisar salud y últimas filas.
+
+  stop frontend:
+    - La web deja de responder en 3000.
+    - El resto del sistema sigue operando.
+
+  stop api-gateway:
+    - La web no puede llamar al backend.
+    - Los microservicios siguen vivos por dentro.
+
+11.4 Secuencia segura para una demo de caída
+---------------------------------------------
+
+  1. Mostrar estado:
+       docker compose ps
+
+  2. Tumbar el broker:
+       docker compose stop mosquitto
+
+  3. Mostrar el efecto:
+       docker compose logs --tail=50 ms-iot
+       docker compose logs --tail=50 ms-irrigation
+
+  4. Levantarlo:
+       docker compose start mosquitto
+
+  5. Confirmar recuperación:
+       docker compose ps
+       docker compose logs --tail=50 ms-iot
+
+  6. Repetir con ms-iot o ms-irrigation si se quiere demostrar la otra capa.
+
+  7. Nunca borrar volúmenes ni ejecutar down -v entre pasos.
+
+11.5 Comandos que NO se deben usar en la demo
+----------------------------------------------
+
+  docker compose down -v
+    Borra contenedores, red y VOLÚMENES. Pierde PostgreSQL.
+
+  docker volume rm <volumen>
+    Borra el libro de actas.
+
+  docker system prune -a --volumes
+    Limpieza global destructiva. No usar en la VM.
+
+  docker compose down
+    No es destructivo con volúmenes, pero desarma el stack completo y
+    alarga la recuperación. Para una caída controlada, stop/start es
+    suficiente y más claro.
+
+
+12. GLOSARIO DE ALEGORÍAS
+============================================================================
+
+  Huerta / cuerpo vivo      -> el sistema completo.
+  Médula y reflejos         -> Arduino UNO y su lógica local.
+  Sistema nervioso y radio  -> ESP32 y su enlace Wi-Fi/TLS.
+  Central de correos        -> broker Mosquitto.
+  Sobres y direcciones      -> mensajes MQTT y tópicos.
+  Sobre sellado             -> TLS.
+  Lista de invitados        -> ACL de Mosquitto.
+  Carta certificada         -> QoS 1.
+  Testamento               -> Last Will (LWT).
+  Perro guardián            -> watchdog del UNO.
+  Tres testigos             -> regla de 3 lecturas.
+  Enfriamiento de plancha   -> gracia de 5 minutos.
+  Médico e historia clínica -> MS-IOT y PostgreSQL.
+  Enfermero de la llave     -> MS-IRRIGATION.
+  Ventana del invernadero   -> frontend web.
+  Motor y tráiler           -> contenedor Docker.
+  Cajones con actas         -> volúmenes Docker.
+  Cortacorrientes           -> parada de emergencia.
+
+
+13. ESTADO CONOCIDO DE LA DEMO (30/11/2026)
+============================================================================
+
+  Verificado:
+    - Stack desplegado y healthy.
+    - Puertos externos: 3000, 5000 y 8883 abiertos; 1883 cerrado.
+    - Credenciales "esp32" aceptadas por TLS en 8883.
+    - Broker registró TLSv1.2 y usuario u'esp32' en varias conexiones.
+    - Registro ESP32-01 con MAC 00:70:07:E5:9C:64, IP 10.40.125.92,
+      activo = true.
+    - Enlace serie UNO -> ESP32 confirmado con DATA, ROBOT, ACK y WACK.
+    - Wi-Fi del ESP32 conecta y obtiene IP local.
+
+  En diagnóstico:
+    - El nodo no mantiene la sesión MQTT de forma estable.
+    - En algunos intervalos el broker ve TCP en 8883 pero no completa TLS y
+      expira a los 30 s ("exceeded timeout").
+    - En otros, completa TLS y el cliente cierra a los 4-5 s.
+    - El monitor muestra state = -2 (MQTT_CONNECT_FAILED), no credenciales.
+    - iot.telemetry_records sigue en 0 y el nodo figura Desconectado.
+
+  Hipótesis principal:
+    - Inestabilidad del hotspot del celular (2.4 GHz, ahorro de energía,
+      desconexión de clientes) sumada a un handshake TLS lento.
+
+  Cambios ya aplicados en el firmware local (sin commit):
+    - WiFi.setSleep(false).
+    - WiFi.setAutoReconnect(true).
+    - setSocketTimeout(15).
+    - Se conserva el fix del Last Will en connect(...).
+    - No se hizo commit ni push.
+
+  Siguientes pruebas:
+    1. Regrabar el ESP32 con el sketch actual.
+    2. Pegar 20-30 líneas frescas del Monitor Serie.
+    3. Probar con un router 2.4 GHz real, no solo hotspot.
+    4. Si falla igual, sincronizar NTP antes del TLS.
+    5. Verificar en el broker que aparezca "negotiated TLSv1.2" seguido de
+       telemetría estable durante más de 60 s.
+
+  Pendientes de seguridad posteriores a la demo:
+    - Restringir 8883 a la IP real.
+    - Cambiar la contraseña de admin@JLADMIN.
+    - Revisar que secrets.h no se haya versionado.
+    - Volver DEBUG_UNO_BYTES a 0 cuando termine el diagnóstico.
+
+
+14. CHECKLIST RÁPIDO PARA LA DEMO
+============================================================================
+
+  Antes:
+    [ ] VM encendida y docker compose ps healthy.
+    [ ] 8883 responde.
+    [ ] ESP32 con Wi-Fi 2.4 GHz estable y alimentación propia.
+    [ ] Monitor Serie abierto a 115200.
+    [ ] Nodo activo = true y MAC correcta.
+    [ ] Base accesible por docker compose exec.
+
+  Durante:
+    [ ] Mostrar telemetría llegando a iot.telemetry_records.
+    [ ] Mostrar la regla de 3 lecturas y el riego automático.
+    [ ] Mostrar Detener cerrando aunque el suelo lea 0 %.
+    [ ] Mostrar la gracia de 5 minutos suprimiendo lo automático.
+    [ ] Mostrar Emergencia cerrando todo.
+    [ ] Mostrar el robot con LDR, HC-SR04 y mando remoto.
+    [ ] Simular caída con docker compose stop y recuperar con start.
+
+  Después:
+    [ ] Volver a levantar todo con start.
+    [ ] Revisar logs y últimas filas.
+    [ ] No dejar contenedores detenidos.
+    [ ] No ejecutar down -v.
+
+============================================================================
+ FIN DEL DOCUMENTO
+============================================================================

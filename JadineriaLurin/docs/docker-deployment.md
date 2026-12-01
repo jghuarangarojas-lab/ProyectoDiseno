@@ -290,8 +290,13 @@ web. El puerto SMTP (`1025`) es interno; la bandeja (`8025`) sólo escucha en
 
 ```bash
 # Desde tu equipo: abrir un túnel SSH y visitar http://localhost:8025
-ssh -L 8025:localhost:8025 azureuser@65.52.15.85
+ssh -i "C:\Users\Lenovo\Desktop\DC\claveazure.pem" -L 8025:localhost:8025 azureuser@65.52.15.85 -N
 ```
+
+No abras `http://65.52.15.85:8025`: el puerto **no está expuesto**, sólo escucha
+en el `127.0.0.1` de la VM. Tampoco sirve abrir `http://localhost:8025` sin el
+túnel, porque en tu PC `localhost` apunta a tu propia máquina, no a la VM.
+Mantén la terminal del túnel abierta mientras uses la bandeja.
 
 Para enviar correos reales, sustituye en `.env` los valores de Mailpit por los
 de tu proveedor (Gmail/Workspace, Outlook, SendGrid, SES, etc.) y reinicia

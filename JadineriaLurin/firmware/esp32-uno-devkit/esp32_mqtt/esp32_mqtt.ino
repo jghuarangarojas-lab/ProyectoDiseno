@@ -131,15 +131,21 @@ void setup()
              DEVICE_CODE, lwtMac);
 
     WiFi.mode(WIFI_STA);
+    // El hotspot del celular suele desconectar clientes "inactivos" si el
+    // módem ESP32 entra en sleep. Mantenerlo despierto estabiliza el enlace.
+    WiFi.setSleep(false);
+    WiFi.setAutoReconnect(true);
     WiFi.onEvent(onWifiConnect, ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWifiDisconnect, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
     secureClient.setCACert(MQTT_CA_CERT);
     mqttClient.setServer(MQTT_BROKER_IP, MQTT_BROKER_PORT);
     mqttClient.setBufferSize(1024);
-    mqttClient.setSocketTimeout(5);
+    // 5 s era demasiado corto para el handshake TLS por el hotspot (state=-2).
+    mqttClient.setSocketTimeout(15);
     mqttClient.setCallback(onMqttMessage);
-    mqttClient.will(TOPIC_LWT, lastWillPayload, true);
+    // Esta versión de PubSubClient no tiene will(): el Last Will se registra
+    // en connect() (ver connectToMqtt()).
 
     connectToWifi();
     lastActivityMs = millis();
@@ -197,7 +203,9 @@ void connectToMqtt()
     Serial.printf("MQTT TLS: conectando a %s:%d como %s (backoff %lu ms)\n",
                   MQTT_BROKER_IP, MQTT_BROKER_PORT, MQTT_USER, mqttBackoffMs);
 
-    if (mqttClient.connect(DEVICE_CODE, MQTT_USER, MQTT_PASSWORD))
+    // connect(id, user, pass, willTopic, willQos, willRetain, willMessage)
+    if (mqttClient.connect(DEVICE_CODE, MQTT_USER, MQTT_PASSWORD,
+                           TOPIC_LWT, 1, true, lastWillPayload))
     {
         onMqttConnect();
     }
